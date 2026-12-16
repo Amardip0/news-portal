@@ -1,107 +1,91 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
+$adminRow = require_admin_auth($conn, 'login.php');
+
+if (isset($_GET['edit']) && (int)$_GET['edit'] > 0) {
+    header("Location: manage-news.php?edit_id=" . (int)$_GET['edit']);
     exit;
 }
 
-$admin_id = $_SESSION['admin'];
+$admin_id = (int)$adminRow['id'];
 
 // Get admin info
 $admin_query = $conn->prepare("SELECT name, email FROM admin WHERE id = ?");
 $admin_query->bind_param("i", $admin_id);
 $admin_query->execute();
-$admin_result = $admin_query->get_result();
-$admin = $admin_result->fetch_assoc();
+$admin = $admin_query->get_result()->fetch_assoc();
+$admin_query->close();
 
 $categories = ["Home", "World", "Business", "Technology", "Health", "Entertainment", "Sports", "Environment", "Science", "Politics"];
 $error = '';
 $success = '';
 
 // Handle form submission
-if($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $title = trim($_POST['title']);
-    $category = $_POST['category'];
-    $content = trim($_POST['content']);
-    $image_path = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
+    } else {
+        $title = trim($_POST['title'] ?? '');
+        $category = $_POST['category'] ?? '';
+        $content = trim($_POST['content'] ?? '');
+        $image_path = '';
 
-    // Image upload
-    if(isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-        $img_name = $_FILES['image']['name'];
-        $img_tmp = $_FILES['image']['tmp_name'];
-        $img_size = $_FILES['image']['size'];
-        $img_ext = strtolower(pathinfo($img_name, PATHINFO_EXTENSION));
-        $allowed_ext = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-        
-        if(!in_array($img_ext, $allowed_ext)) {
-            $error = "Invalid image format! Only JPG, JPEG, PNG, GIF, WEBP are allowed.";
-        } elseif($img_size > 5 * 1024 * 1024) {
-            $error = "Image size too large! Maximum 5MB allowed.";
-        } else {
-            $new_name = uniqid() . '.' . $img_ext;
-            $upload_dir = '../uploads/news/';
-            if(!is_dir($upload_dir)) {
-                mkdir($upload_dir, 0755, true);
-            }
-            $image_path = '/new/uploads/news/' . $new_name;
-            if(move_uploaded_file($img_tmp, $upload_dir . $new_name)) {
-                $success = "Image uploaded successfully!";
+        // Validate text fields BEFORE saving uploaded file
+        if (empty($title) || empty($category) || empty($content)) {
+            $error = "All fields are required!";
+        } elseif (!in_array($category, $categories, true)) {
+            $error = "Invalid category selected!";
+        } elseif (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
+            $upload = handle_image_upload($_FILES['image'], dirname(__DIR__) . '/uploads/news', 'news_', 5242880);
+            if ($upload['success']) {
+                $image_path = 'uploads/news/' . $upload['filename'];
             } else {
-                $error = "Failed to upload image.";
+                $error = $upload['error'];
             }
         }
-    }
 
-    if(empty($title) || empty($category) || empty($content)) {
-        $error = "All fields are required!";
-    } elseif(!in_array($category, $categories)) {
-        $error = "Invalid category selected!";
-    } elseif(empty($error)) {
-        // Insert news into database
-        $insert_stmt = $conn->prepare("INSERT INTO news (title, category, content, image, created_at) VALUES (?, ?, ?, ?, NOW())");
-        $insert_stmt->bind_param("ssss", $title, $category, $content, $image_path);
-        
-        if($insert_stmt->execute()) {
-            $news_id = $insert_stmt->insert_id;
-            
-            // ========== SEND NOTIFICATIONS TO ALL USERS ==========
-            // Get all users
-            $users_result = $conn->query("SELECT id FROM users");
-            
-            if($users_result && $users_result->num_rows > 0) {
-                $notification_title = "New Article Published!";
-                $notification_message = "📰 " . substr($title, 0, 80) . (strlen($title) > 80 ? '...' : '');
-                
-                // Prepare notification insert
-                $notif_stmt = $conn->prepare("INSERT INTO notifications (user_id, news_id, title, message, type, created_at) VALUES (?, ?, ?, ?, 'new_news', NOW())");
-                
-                // Send notification to each user
-                while ($user = $users_result->fetch_assoc()) {
-                    $notif_stmt->bind_param("iiss", $user['id'], $news_id, $notification_title, $notification_message);
-                    $notif_stmt->execute();
+        if (empty($error)) {
+            $status = 'published';
+            $insert_stmt = $conn->prepare("INSERT INTO news (title, category, content, image, status, approved_by, approved_at, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())");
+            $insert_stmt->bind_param("sssssi", $title, $category, $content, $image_path, $status, $admin_id);
+
+            if ($insert_stmt->execute()) {
+                $news_id = $insert_stmt->insert_id;
+
+                if (table_exists($conn, 'notifications')) {
+                    $users_result = $conn->query("SELECT id FROM users");
+                    if ($users_result && $users_result->num_rows > 0) {
+                        $notification_title = "New Article Published!";
+                        $notification_message = substr($title, 0, 80) . (strlen($title) > 80 ? '...' : '');
+                        $notif_stmt = $conn->prepare("INSERT INTO notifications (user_id, news_id, title, message, type, created_at) VALUES (?, ?, ?, ?, 'new_news', NOW())");
+                        if ($notif_stmt) {
+                            while ($user = $users_result->fetch_assoc()) {
+                                $notif_stmt->bind_param("iiss", $user['id'], $news_id, $notification_title, $notification_message);
+                                $notif_stmt->execute();
+                            }
+                            $notif_stmt->close();
+                        }
+                    }
                 }
-                $notif_stmt->close();
-                
-                $_SESSION['success_message'] = "News published and notifications sent to all " . $users_result->num_rows . " users!";
-            } else {
+
                 $_SESSION['success_message'] = "News published successfully!";
+                $insert_stmt->close();
+                header("Location: manage-news.php");
+                exit;
+            } else {
+                $error = "Failed to add news. Please try again.";
             }
-            
             $insert_stmt->close();
-            header("Location: manage-news.php");
-            exit;
-        } else {
-            $error = "Failed to add news: " . $conn->error;
         }
     }
 }
 
 // Get stats for sidebar
-$total_news = $conn->query("SELECT COUNT(*) AS total FROM news")->fetch_assoc()['total'];
-$total_users = $conn->query("SELECT COUNT(*) AS total FROM users")->fetch_assoc()['total'];
-$pending_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE author_status = 'pending'")->fetch_assoc()['total'];
+$total_news = (int)($conn->query("SELECT COUNT(*) AS total FROM news")->fetch_assoc()['total'] ?? 0);
+$total_users = (int)($conn->query("SELECT COUNT(*) AS total FROM users")->fetch_assoc()['total'] ?? 0);
+$pending_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHERE author_status = 'pending'")->fetch_assoc()['total'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -592,60 +576,8 @@ $pending_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE aut
 </head>
 <body>
 
-<button class="menu-toggle" id="menuToggle">
-    <i class="fas fa-bars"></i>
-</button>
-
 <div class="dashboard-container">
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <div class="logo">
-                <i class="fas fa-tree"></i>
-                <span>News Hub</span>
-            </div>
-            <div class="subtitle">Admin Dashboard</div>
-        </div>
-
-        <nav class="nav">
-            <a href="dashboard.php" class="nav-item">
-                <i class="fas fa-tachometer-alt"></i>
-                <span>Dashboard</span>
-            </a>
-            <a href="manage-news.php" class="nav-item">
-                <i class="fas fa-newspaper"></i>
-                <span>Manage News</span>
-            </a>
-            <a href="add-news.php" class="nav-item active">
-                <i class="fas fa-plus-circle"></i>
-                <span>Add News</span>
-            </a>
-            <a href="manage-users.php" class="nav-item">
-                <i class="fas fa-users"></i>
-                <span>Manage Users</span>
-            </a>
-            <a href="approve_authors.php" class="nav-item">
-                <i class="fas fa-user-check"></i>
-                <span>Author Applications</span>
-                <?php if($pending_authors > 0): ?>
-                <span class="badge"><?= $pending_authors ?></span>
-                <?php endif; ?>
-            </a>
-            <a href="manage-authors.php" class="nav-item">
-                <i class="fas fa-pen-nib"></i>
-                <span>Manage Authors</span>
-            </a>
-            <a href="manage-comments.php" class="nav-item">
-                <i class="fas fa-comments"></i>
-                <span>Comments</span>
-            </a>
-        </nav>
-
-        <button class="logout-btn" onclick="window.location.href='logout.php'">
-            <i class="fas fa-sign-out-alt"></i>
-            <span>Logout</span>
-        </button>
-    </aside>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
     <!-- Main Content -->
     <main class="main-content">
@@ -692,9 +624,10 @@ $pending_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE aut
             </div>
 
             <form method="POST" enctype="multipart/form-data">
+                <?= csrf_field() ?>
                 <div class="form-group">
                     <label><i class="fas fa-heading"></i> Article Title *</label>
-                    <input type="text" name="title" required placeholder="Enter news title...">
+                    <input type="text" name="title" required value="<?= e($_POST['title'] ?? '') ?>" placeholder="Enter news title...">
                 </div>
 
                 <div class="form-group">
@@ -702,14 +635,14 @@ $pending_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE aut
                     <select name="category" required>
                         <option value="">-- Select Category --</option>
                         <?php foreach($categories as $cat): ?>
-                        <option value="<?= $cat ?>"><?= $cat ?></option>
+                        <option value="<?= e($cat) ?>" <?= (($_POST['category'] ?? '') === $cat) ? 'selected' : '' ?>><?= e($cat) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label><i class="fas fa-align-left"></i> Article Content *</label>
-                    <textarea name="content" required placeholder="Write your news content here..."></textarea>
+                    <textarea name="content" required placeholder="Write your news content here..."><?= e($_POST['content'] ?? '') ?></textarea>
                 </div>
 
                 <div class="form-group">
@@ -772,11 +705,6 @@ function removeImage() {
     imagePreview.style.display = 'none';
     previewImg.src = '#';
 }
-
-// Mobile menu
-document.getElementById('menuToggle').addEventListener('click', function() {
-    document.getElementById('sidebar').classList.toggle('active');
-});
 </script>
 
 </body>

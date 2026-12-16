@@ -1,308 +1,182 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
-    exit;
-}
-
-// Enable error reporting
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-
+$adminRow = require_admin_auth($conn, 'login.php');
 $categories = ['Home', 'World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports'];
-$admin_id = $_SESSION['admin_id'] ?? 1; // Admin ID session se
+$admin_id = (int)$adminRow['id'];
 
 $error = '';
 $edit = false;
 $edit_id = null;
 $news_data = null;
 
-// APPROVE/REJECT HANDLER
-if(isset($_GET['action']) && isset($_GET['news_id'])) {
-    $action = $_GET['action'];
-    $news_id = intval($_GET['news_id']);
-    
-    $table_check = $conn->query("SHOW COLUMNS FROM news");
-    $news_columns = [];
-    while($col = $table_check->fetch_assoc()) {
-        $news_columns[] = $col['Field'];
+// EDIT LOAD (?edit_id=new opens Create form, numeric > 0 loads article)
+if (isset($_GET['edit_id']) && $_GET['edit_id'] !== '' && $_GET['edit_id'] !== 'new') {
+    $edit_id = intval($_GET['edit_id']);
+    if ($edit_id > 0) {
+        $stmt = $conn->prepare("SELECT * FROM news WHERE id = ?");
+        $stmt->bind_param("i", $edit_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res->num_rows > 0) {
+            $edit = true;
+            $news_data = $res->fetch_assoc();
+        } else {
+            $error = "Article not found!";
+        }
+        $stmt->close();
     }
-    
-    if(in_array('status', $news_columns) && in_array('approved_by', $news_columns)) {
-        if($action === 'approve') {
+}
+
+// POST HANDLER
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
+    } elseif (isset($_POST['bulk_approve'])) {
+        $selected_ids = is_array($_POST['selected_news'] ?? null) ? array_values(array_filter(array_map('intval', $_POST['selected_news']))) : [];
+        if (empty($selected_ids)) {
+            $_SESSION['error'] = "Please select at least one article to approve.";
+            header("Location: manage-news.php");
+            exit;
+        }
+        $placeholders = implode(',', array_fill(0, count($selected_ids), '?'));
+        $types = str_repeat('i', count($selected_ids));
+        $status = 'published';
+        $approved_by = $admin_id;
+        $approved_at = date('Y-m-d H:i:s');
+
+        $stmt = $conn->prepare("UPDATE news SET status=?, approved_by=?, approved_at=? WHERE id IN ($placeholders) AND status != 'published'");
+        $bind_params = array_merge([$status, $approved_by, $approved_at], $selected_ids);
+        $stmt->bind_param("sis" . $types, ...$bind_params);
+        if ($stmt->execute()) {
+            $_SESSION['message'] = count($selected_ids) . " article(s) approved successfully.";
+        } else {
+            $_SESSION['error'] = "Error approving articles.";
+        }
+        $stmt->close();
+        header("Location: manage-news.php");
+        exit;
+    } elseif (isset($_POST['bulk_delete'])) {
+        $selected_ids = is_array($_POST['selected_news'] ?? null) ? array_values(array_filter(array_map('intval', $_POST['selected_news']))) : [];
+        if (empty($selected_ids)) {
+            $_SESSION['error'] = "Please select at least one article to delete.";
+            header("Location: manage-news.php");
+            exit;
+        }
+        $placeholders = implode(',', array_fill(0, count($selected_ids), '?'));
+        $types = str_repeat('i', count($selected_ids));
+        $stmt = $conn->prepare("DELETE FROM news WHERE id IN ($placeholders)");
+        $stmt->bind_param($types, ...$selected_ids);
+        if ($stmt->execute()) {
+            $_SESSION['message'] = count($selected_ids) . " article(s) deleted successfully.";
+        } else {
+            $_SESSION['error'] = "Error deleting articles.";
+        }
+        $stmt->close();
+        header("Location: manage-news.php");
+        exit;
+    } else {
+        $title = trim($_POST['title'] ?? '');
+        $category = $_POST['category'] ?? '';
+        $content = trim($_POST['content'] ?? '');
+
+        $table_check = $conn->query("SHOW COLUMNS FROM news");
+        $news_columns = [];
+        while ($col = $table_check->fetch_assoc()) {
+            $news_columns[] = $col['Field'];
+        }
+
+        $short_desc = in_array('short_desc', $news_columns) ? trim($_POST['short_desc'] ?? '') : '';
+        $tags = in_array('tags', $news_columns) ? trim($_POST['tags'] ?? '') : '';
+        $featured = (in_array('featured', $news_columns) && isset($_POST['featured'])) ? 1 : 0;
+        $breaking = (in_array('breaking', $news_columns) && isset($_POST['breaking'])) ? 1 : 0;
+
+        $image_path = ($edit && !empty($news_data['image'])) ? $news_data['image'] : '';
+
+        if ($title === '' || $category === '' || $content === '') {
+            $error = "Title, Category and Content are required!";
+        } elseif (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
+            $upload = handle_image_upload($_FILES['image'], dirname(__DIR__) . '/uploads/news', 'news_', 5242880);
+            if ($upload['success']) {
+                $image_path = 'uploads/news/' . $upload['filename'];
+            } else {
+                $error = $upload['error'];
+            }
+        }
+
+        if (empty($error)) {
             $status = 'published';
             $approved_by = $admin_id;
             $approved_at = date('Y-m-d H:i:s');
-            
-            $stmt = $conn->prepare("UPDATE news SET status=?, approved_by=?, approved_at=? WHERE id=?");
-            $stmt->bind_param("sisi", $status, $approved_by, $approved_at, $news_id);
-            
-            if($stmt->execute()) {
-                $_SESSION['message'] = "Article approved successfully!";
+
+            if ($edit && $edit_id > 0) {
+                $stmt = $conn->prepare("UPDATE news SET title=?, category=?, content=?, short_desc=?, tags=?, image=?, featured=?, breaking=?, status=?, approved_by=?, approved_at=? WHERE id=?");
+                $stmt->bind_param("ssssssiisisi", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $status, $approved_by, $approved_at, $edit_id);
             } else {
-                $_SESSION['error'] = "Error approving article: " . $stmt->error;
+                $author_id_val = null;
+                $stmt = $conn->prepare("INSERT INTO news (title, category, content, short_desc, tags, image, featured, breaking, author_id, status, approved_by, approved_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+                $stmt->bind_param("ssssssiiisis", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $author_id_val, $status, $approved_by, $approved_at);
             }
-        } 
-        elseif($action === 'reject') {
-            $status = 'rejected';
-            $approved_by = $admin_id;
-            $approved_at = date('Y-m-d H:i:s');
-            
-            $stmt = $conn->prepare("UPDATE news SET status=?, approved_by=?, approved_at=? WHERE id=?");
-            $stmt->bind_param("sisi", $status, $approved_by, $approved_at, $news_id);
-            
-            if($stmt->execute()) {
-                $_SESSION['message'] = "Article rejected successfully!";
+
+            if ($stmt->execute()) {
+                $_SESSION['message'] = $edit ? "Article updated successfully!" : "Article published successfully! (Auto-Approved)";
+                $stmt->close();
+                header("Location: manage-news.php");
+                exit;
             } else {
-                $_SESSION['error'] = "Error rejecting article: " . $stmt->error;
+                $error = "Database error: " . $stmt->error;
             }
-        }
-        elseif($action === 'pending') {
-            $status = 'pending';
-            
-            $stmt = $conn->prepare("UPDATE news SET status=? WHERE id=?");
-            $stmt->bind_param("si", $status, $news_id);
-            
-            if($stmt->execute()) {
-                $_SESSION['message'] = "Article marked as pending!";
-            } else {
-                $_SESSION['error'] = "Error updating article: " . $stmt->error;
-            }
+            $stmt->close();
         }
     }
-    
+}
+
+// APPROVE/REJECT HANDLER (CSRF protected)
+if (isset($_GET['action']) && isset($_GET['news_id'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $_SESSION['error'] = "Security check failed. Please refresh and try again.";
+        header("Location: manage-news.php");
+        exit;
+    }
+    $action = $_GET['action'];
+    $news_id = intval($_GET['news_id']);
+    $status = null;
+    if ($action === 'approve') $status = 'published';
+    elseif ($action === 'reject') $status = 'rejected';
+    elseif ($action === 'pending') $status = 'pending';
+
+    if ($status !== null && $news_id > 0) {
+        if ($action === 'approve' || $action === 'reject') {
+            $approved_at = date('Y-m-d H:i:s');
+            $stmt = $conn->prepare("UPDATE news SET status=?, approved_by=?, approved_at=? WHERE id=?");
+            $stmt->bind_param("sisi", $status, $admin_id, $approved_at, $news_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE news SET status=? WHERE id=?");
+            $stmt->bind_param("si", $status, $news_id);
+        }
+        if ($stmt->execute()) {
+            $_SESSION['message'] = "Article status updated to {$status}!";
+        }
+        $stmt->close();
+    }
     header("Location: manage-news.php");
     exit;
 }
 
-// EDIT LOAD
-if(isset($_GET['edit_id']) && $_GET['edit_id'] != '') {
-    $edit = true;
-    $edit_id = intval($_GET['edit_id']);
-    if($edit_id > 0) {
-        $stmt = $conn->prepare("SELECT * FROM news WHERE id=?");
-        $stmt->bind_param("i", $edit_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        if($res->num_rows > 0) {
-            $news_data = $res->fetch_assoc();
-        } else {
-            $error = "Article not found!";
-            $edit = false;
-        }
-    }
-}
-
-// POST HANDLER with AUTO-APPROVAL
-if($_SERVER['REQUEST_METHOD'] === 'POST') {
-    
-    // Handle bulk approve
-    if(isset($_POST['bulk_approve']) && isset($_POST['selected_news'])) {
-        $selected_ids = $_POST['selected_news'];
-        if(!empty($selected_ids)) {
-            $table_check = $conn->query("SHOW COLUMNS FROM news");
-            $news_columns = [];
-            while($col = $table_check->fetch_assoc()) {
-                $news_columns[] = $col['Field'];
-            }
-            
-            if(in_array('status', $news_columns) && in_array('approved_by', $news_columns)) {
-                $placeholders = implode(',', array_fill(0, count($selected_ids), '?'));
-                $types = str_repeat('i', count($selected_ids));
-                $status = 'published';
-                $approved_by = $admin_id;
-                $approved_at = date('Y-m-d H:i:s');
-                
-                $stmt = $conn->prepare("UPDATE news SET status=?, approved_by=?, approved_at=? WHERE id IN ($placeholders) AND status != 'published'");
-                $bind_params = array_merge([$status, $approved_by, $approved_at], $selected_ids);
-                $stmt->bind_param("sss".$types, ...$bind_params);
-                
-                if($stmt->execute()) {
-                    $_SESSION['message'] = count($selected_ids) . " article(s) approved successfully.";
-                    header("Location: manage-news.php");
-                    exit;
-                } else {
-                    $error = "Error approving articles: " . $stmt->error;
-                }
-            }
-        }
-    }
-    
-    // Handle bulk delete
-    if(isset($_POST['bulk_delete']) && isset($_POST['selected_news'])) {
-        $selected_ids = $_POST['selected_news'];
-        if(!empty($selected_ids)) {
-            $placeholders = implode(',', array_fill(0, count($selected_ids), '?'));
-            $types = str_repeat('i', count($selected_ids));
-            
-            $stmt = $conn->prepare("DELETE FROM news WHERE id IN ($placeholders)");
-            $stmt->bind_param($types, ...$selected_ids);
-            if($stmt->execute()) {
-                $_SESSION['message'] = count($selected_ids) . " article(s) deleted successfully.";
-                header("Location: manage-news.php");
-                exit;
-            } else {
-                $error = "Error deleting articles: " . $stmt->error;
-            }
-        }
-    }
-    // Handle CREATE/UPDATE article
-    else {
-        $title = trim($_POST['title'] ?? '');
-        $category = $_POST['category'] ?? '';
-        $content = trim($_POST['content'] ?? '');
-        
-        // Check if news table has extra columns
-        $table_check = $conn->query("SHOW COLUMNS FROM news");
-        $news_columns = [];
-        while($col = $table_check->fetch_assoc()) {
-            $news_columns[] = $col['Field'];
-        }
-        
-        $short_desc = '';
-        $tags = '';
-        $featured = 0;
-        $breaking = 0;
-        
-        if(in_array('short_desc', $news_columns)) {
-            $short_desc = trim($_POST['short_desc'] ?? '');
-        }
-        if(in_array('tags', $news_columns)) {
-            $tags = trim($_POST['tags'] ?? '');
-        }
-        if(in_array('featured', $news_columns)) {
-            $featured = isset($_POST['featured']) ? 1 : 0;
-        }
-        if(in_array('breaking', $news_columns)) {
-            $breaking = isset($_POST['breaking']) ? 1 : 0;
-        }
-        
-        // Set default image path
-        $image_path = '';
-        
-        // If editing and already has image, keep it
-        if($edit && isset($news_data['image']) && !empty($news_data['image'])) {
-            $image_path = $news_data['image'];
-        }
-        
-        // Check if new image is uploaded
-        if(isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
-            $img_name = $_FILES['image']['name'];
-            $img_tmp = $_FILES['image']['tmp_name'];
-            $img_ext = strtolower(pathinfo($img_name, PATHINFO_EXTENSION));
-            $allowed_ext = ['jpg','jpeg','png','gif','webp'];
-            
-            if(in_array($img_ext, $allowed_ext)) {
-                $new_name = uniqid() . '.' . $img_ext;
-                
-                // Upload directory path
-                $upload_dir = realpath(__DIR__ . '/..') . '/uploads/news/';
-                
-                // Create directory if doesn't exist
-                if(!is_dir($upload_dir)) {
-                    mkdir($upload_dir, 0755, true);
-                }
-                
-                // Move uploaded file
-                $target_path = $upload_dir . $new_name;
-                
-                if(move_uploaded_file($img_tmp, $target_path)) {
-                    // Store relative path for web access
-                    $image_path = 'uploads/news/' . $new_name;
-                } else {
-                    $error = "Failed to upload image. Check folder permissions.";
-                }
-            } else {
-                $error = "Invalid image format. Only JPG, PNG, GIF, WEBP allowed.";
-            }
-        }
-        
-        // If no error, save to database
-        if(empty($error)) {
-            if($title == '' || $category == '' || $content == '') {
-                $error = "Title, Category and Content are required!";
-            } else {
-                // AUTO-APPROVAL LOGIC FOR ADMIN
-                $is_admin = isset($_SESSION['admin']) && $_SESSION['admin'] == true;
-                
-                if($edit && $edit_id > 0) {
-                    // UPDATE existing article - Auto-approved for admin
-                    if(in_array('status', $news_columns) && in_array('approved_by', $news_columns)) {
-                        if($is_admin) {
-                            // Admin: Auto-approve
-                            $status = 'published';
-                            $approved_by = $admin_id;
-                            $approved_at = date('Y-m-d H:i:s');
-                            
-                            $stmt = $conn->prepare("UPDATE news SET title=?, category=?, content=?, short_desc=?, tags=?, image=?, featured=?, breaking=?, status=?, approved_by=?, approved_at=? WHERE id=?");
-                            $stmt->bind_param("ssssssiisssi", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $status, $approved_by, $approved_at, $edit_id);
-                        } else {
-                            // Regular user: Keep existing status
-                            $stmt = $conn->prepare("UPDATE news SET title=?, category=?, content=?, short_desc=?, tags=?, image=?, featured=?, breaking=? WHERE id=?");
-                            $stmt->bind_param("ssssssiii", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $edit_id);
-                        }
-                    } else {
-                        // Simple update for basic news table
-                        $stmt = $conn->prepare("UPDATE news SET title=?, category=?, content=?, image=? WHERE id=?");
-                        $stmt->bind_param("ssssi", $title, $category, $content, $image_path, $edit_id);
-                    }
-                } else {
-                    // INSERT new article - Auto-approved for admin
-                    if(in_array('status', $news_columns) && in_array('approved_by', $news_columns)) {
-                        if($is_admin) {
-                            // Admin: Auto-approve immediately
-                            $status = 'published';
-                            $approved_by = $admin_id;
-                            $approved_at = date('Y-m-d H:i:s');
-                            $author_id_val = $admin_id;
-                            
-                            $stmt = $conn->prepare("INSERT INTO news (title, category, content, short_desc, tags, image, featured, breaking, author_id, status, approved_by, approved_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-                            $stmt->bind_param("ssssssiiisis", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $author_id_val, $status, $approved_by, $approved_at);
-                        } else {
-                            // Regular user: Set as pending
-                            $status = 'pending';
-                            $author_id_val = $_SESSION['user_id'] ?? 0;
-                            
-                            $stmt = $conn->prepare("INSERT INTO news (title, category, content, short_desc, tags, image, featured, breaking, author_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-                            $stmt->bind_param("ssssssiiis", $title, $category, $content, $short_desc, $tags, $image_path, $featured, $breaking, $author_id_val, $status);
-                        }
-                    } else {
-                        // Simple insert for basic news table
-                        $stmt = $conn->prepare("INSERT INTO news (title, category, content, image, created_at) VALUES (?, ?, ?, ?, NOW())");
-                        $stmt->bind_param("ssss", $title, $category, $content, $image_path);
-                    }
-                }
-                
-                if($stmt->execute()) {
-                    $message = $edit ? "Article updated successfully!" : "Article published successfully!";
-                    
-                    // Add auto-approval note for admin
-                    if($is_admin && !$edit) {
-                        $message .= " (Auto-Approved)";
-                    }
-                    
-                    $_SESSION['message'] = $message;
-                    header("Location: manage-news.php");
-                    exit;
-                } else {
-                    $error = "Database error: " . $stmt->error;
-                }
-            }
-        }
-    }
-}
-
-// SINGLE DELETE
-if(isset($_GET['delete_id'])) {
-    $id = intval($_GET['delete_id']);
-    $stmt = $conn->prepare("DELETE FROM news WHERE id=?");
-    $stmt->bind_param("i", $id);
-    if($stmt->execute()) {
-        $_SESSION['message'] = "Article deleted successfully.";
+// SINGLE DELETE (CSRF protected)
+if (isset($_GET['delete_id'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $_SESSION['error'] = "Security check failed. Please refresh and try again.";
     } else {
-        $_SESSION['error'] = "Error deleting article: " . $stmt->error;
+        $id = intval($_GET['delete_id']);
+        $stmt = $conn->prepare("DELETE FROM news WHERE id=?");
+        $stmt->bind_param("i", $id);
+        if ($stmt->execute()) {
+            $_SESSION['message'] = "Article deleted successfully.";
+        } else {
+            $_SESSION['error'] = "Error deleting article: " . $stmt->error;
+        }
     }
     header("Location: manage-news.php");
     exit;
@@ -1313,89 +1187,7 @@ input[type="checkbox"] {
 </head>
 <body>
 
-<!-- Mobile Menu Button -->
-<button class="mobile-menu-btn" onclick="toggleSidebar()" style="display: none;">
-    <i class="fas fa-bars"></i>
-</button>
-
-<!-- Sidebar -->
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-leaf"></i> News Admin</h2>
-        <p>Admin Dashboard</p>
-    </div>
-    
-    <nav class="sidebar-nav">
-        <a href="dashboard.php">
-            <i class="fas fa-tachometer-alt"></i>
-            <span>Dashboard</span>
-        </a>
-        
-        <a href="manage-news.php" class="active">
-            <i class="fas fa-newspaper"></i>
-            <span>Manage News</span>
-        </a>
-
-        <a href="add-news.php" class="active">
-            <i class="fas fa-newspaper"></i>
-            <span>add  News</span>
-        </a>
-        
-        <a href="?edit_id=new">
-            <i class="fas fa-plus-circle"></i>
-            <span>Edit News</span>
-        </a>
-        
-        <?php if(file_exists('approve_news.php')): ?>
-        <a href="approve_news.php">
-            <i class="fas fa-check-circle"></i>
-            <span>Approve News</span>
-        </a>
-        <?php endif; ?>
-        
-        <?php if(file_exists('manage-authors.php')): ?>
-        <a href="manage-authors.php">
-            <i class="fas fa-users"></i>
-            <span>Authors</span>
-        </a>
-        <?php endif; ?>
-        
-        <?php if(file_exists('manage-comments.php')): ?>
-        <a href="manage-comments.php">
-            <i class="fas fa-comments"></i>
-            <span>Comments</span>
-        </a>
-        <?php endif; ?>
-        
-        <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-            <i class="fas fa-sign-out-alt"></i>
-            <span>Logout</span>
-        </a>
-    </nav>
-    
-    <div class="sidebar-stats">
-        <div class="stat-item">
-            <span>Total Articles:</span>
-            <span style="color: var(--light-green); font-weight: bold;"><?= $total_news ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Published:</span>
-            <span style="color: var(--success); font-weight: bold;"><?= $published_news ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Pending:</span>
-            <span style="color: var(--warning); font-weight: bold;"><?= $pending_news ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Rejected:</span>
-            <span style="color: var(--danger); font-weight: bold;"><?= $rejected_news ?></span>
-        </div>
-    </div>
-    
-    <div class="sidebar-footer">
-        <p>© 2026 News Admin</p>
-    </div>
-</div>
+<?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
 <!-- Main Content -->
 <div class="main-content">
@@ -1541,6 +1333,7 @@ input[type="checkbox"] {
         <?php endif; ?>
         
         <form method="POST" enctype="multipart/form-data" id="newsForm">
+            <?= csrf_field() ?>
             <!-- Basic Information -->
             <div class="form-grid">
                 <div class="form-row">
@@ -1619,7 +1412,7 @@ input[type="checkbox"] {
                 <div class="image-preview-container">
                     <div class="image-preview" id="imagePreview" onclick="document.getElementById('imageInput').click()">
                         <?php if($edit && isset($news_data['image']) && !empty($news_data['image'])): ?>
-                            <img src="<?= htmlspecialchars($news_data['image']) ?>" id="previewImage">
+                            <img src="<?= e(resolve_media_url($news_data['image'])) ?>" id="previewImage">
                             <p>Current Image</p>
                             <p style="font-size: 11px; color: var(--text-light);">
                                 <i class="fas fa-exchange-alt"></i> Click to change
@@ -1663,7 +1456,7 @@ input[type="checkbox"] {
                 
                 <div class="action-right">
                     <?php if($edit): ?>
-                        <a href="?delete_id=<?= $edit_id ?>" 
+                        <a href="?delete_id=<?= $edit_id ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                            onclick="return confirm('Are you sure you want to delete this article?')"
                            class="btn btn-delete-sm" style="text-decoration: none;">
                             <i class="fas fa-trash"></i> Delete
@@ -1690,6 +1483,7 @@ input[type="checkbox"] {
         
         <!-- Bulk Actions -->
         <form method="POST" id="bulkForm">
+            <?= csrf_field() ?>
             <div class="bulk-actions">
                 <div class="bulk-left">
                     <label>
@@ -1782,7 +1576,7 @@ input[type="checkbox"] {
                                 <?php endif; ?>
                                 <td>
                                     <?php if(!empty($news['image'])): ?>
-                                        <img src="<?= htmlspecialchars($news['image']) ?>" 
+                                        <img src="<?= e(resolve_media_url($news['image'])) ?>" 
                                              class="img-thumb">
                                     <?php else: ?>
                                         <span style="color:#a0aec0; font-size:13px;">
@@ -1812,7 +1606,7 @@ input[type="checkbox"] {
                                         
                                         <?php if(in_array('status', $news_columns)): ?>
                                             <?php if($news['status'] != 'published'): ?>
-                                                <a href="?action=approve&news_id=<?= (int)$news['id'] ?>" 
+                                                <a href="?action=approve&news_id=<?= (int)$news['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                    onclick="return confirm('Approve this article?')"
                                                    class="btn-action btn-approve">
                                                     <i class="fas fa-check"></i> Approve
@@ -1820,7 +1614,7 @@ input[type="checkbox"] {
                                             <?php endif; ?>
                                             
                                             <?php if($news['status'] != 'rejected'): ?>
-                                                <a href="?action=reject&news_id=<?= (int)$news['id'] ?>" 
+                                                <a href="?action=reject&news_id=<?= (int)$news['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                    onclick="return confirm('Reject this article?')"
                                                    class="btn-action btn-reject">
                                                     <i class="fas fa-ban"></i> Reject
@@ -1828,7 +1622,7 @@ input[type="checkbox"] {
                                             <?php endif; ?>
                                             
                                             <?php if($news['status'] != 'pending' && $news['status'] != 'draft'): ?>
-                                                <a href="?action=pending&news_id=<?= (int)$news['id'] ?>" 
+                                                <a href="?action=pending&news_id=<?= (int)$news['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                    onclick="return confirm('Mark this article as pending?')"
                                                    class="btn-action btn-pending">
                                                     <i class="fas fa-clock"></i> Pending
@@ -1836,7 +1630,7 @@ input[type="checkbox"] {
                                             <?php endif; ?>
                                         <?php endif; ?>
                                         
-                                        <a href="?delete_id=<?= (int)$news['id'] ?>" 
+                                        <a href="?delete_id=<?= (int)$news['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                            onclick="return confirm('Are you sure you want to delete this article?')"
                                            class="btn-action btn-delete-action">
                                             <i class="fas fa-trash"></i> Delete
@@ -1955,27 +1749,8 @@ function confirmBulkDelete() {
     return confirm(`Are you sure you want to delete ${selectedCount} selected article(s)? This action cannot be undone.`);
 }
 
-// Mobile sidebar toggle
-function toggleSidebar() {
-    document.getElementById('sidebar').classList.toggle('active');
-}
-
 // Initialize selected count
 updateSelectedCount();
-
-// Show mobile menu button on small screens
-function checkScreenSize() {
-    const mobileBtn = document.querySelector('.mobile-menu-btn');
-    if (window.innerWidth <= 768) {
-        mobileBtn.style.display = 'flex';
-    } else {
-        mobileBtn.style.display = 'none';
-        document.getElementById('sidebar').classList.remove('active');
-    }
-}
-
-window.addEventListener('resize', checkScreenSize);
-window.addEventListener('load', checkScreenSize);
 </script>
 
 </body>

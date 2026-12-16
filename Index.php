@@ -1,43 +1,39 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 
 if (empty($_SESSION['user_id'])) {
     header("Location: guest-index.php");
     exit;
 }
 
+if (isset($_GET['action']) && in_array($_GET['action'], ['generate_seed', 'refresh_seed'], true)) {
+    $_SESSION['random_seed'] = random_int(1, 1000000);
+    json_response(['success' => true, 'seed' => (int)$_SESSION['random_seed']]);
+}
+
 // Get user info
-$user_id = $_SESSION['user_id'];
+$user_id = (int)$_SESSION['user_id'];
 $user_query = $conn->prepare("SELECT name, email FROM users WHERE id = ?");
 $user_query->bind_param("i", $user_id);
 $user_query->execute();
 $user_result = $user_query->get_result();
 $user = $user_result->fetch_assoc();
+$user_query->close();
 
 // Create a session-based seed for consistent random ordering across pagination
 if (!isset($_SESSION['random_seed'])) {
-    $_SESSION['random_seed'] = mt_rand(1, 1000000);
+    $_SESSION['random_seed'] = random_int(1, 1000000);
 }
-$random_seed = $_SESSION['random_seed'];
+$random_seed = (int)$_SESSION['random_seed'];
 
-// Check if it's an AJAX request
-$is_ajax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) && 
-           strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
-
-// Fetch category from URL if clicked
+// Fetch category & search from URL
 $selected_category = $_GET['cat'] ?? null;
-$search_query = $_GET['search'] ?? '';
-
-// For AJAX requests, get search from POST
-if ($is_ajax) {
-    $search_query = $_POST['search'] ?? '';
-    $selected_category = $_POST['cat'] ?? null;
-}
+$search_query = trim($_GET['search'] ?? '');
 
 // Calculate offset for pagination
-$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$limit = 35; // News per page
+$page = max(1, (int)($_GET['page'] ?? 1));
+$limit = 35;
 $offset = ($page - 1) * $limit;
 
 // Fetch news based on selected category, search query or all news
@@ -46,85 +42,68 @@ $params = [];
 $types = '';
 
 if ($selected_category && $selected_category !== 'All') {
-    $where_conditions[] = "category = ?";
+    $where_conditions[] = "n.category = ?";
     $params[] = $selected_category;
     $types .= 's';
 }
 
-if (!empty($search_query)) {
-    $where_conditions[] = "(title LIKE ? OR content LIKE ? OR category LIKE ? OR author LIKE ?)";
-    $params[] = "%$search_query%";
-    $params[] = "%$search_query%";
-    $params[] = "%$search_query%";
-    $params[] = "%$search_query%";
+if ($search_query !== '') {
+    $where_conditions[] = "(n.title LIKE ? OR n.content LIKE ? OR n.category LIKE ? OR COALESCE(a.name, n.author, '') LIKE ?)";
+    $like = "%$search_query%";
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
     $types .= 'ssss';
 }
 
-// Build the query for main news - RANDOM ORDER FOR ALL NEWS
-$query = "SELECT * FROM news WHERE status = 'published'";
-
+$whereSql = "WHERE n.status = 'published'";
 if (!empty($where_conditions)) {
-    $query .= " AND " . implode(" AND ", $where_conditions);
+    $whereSql .= " AND " . implode(" AND ", $where_conditions);
 }
 
-// ALWAYS RANDOM ORDER (using session seed for consistency in pagination)
-if (empty($search_query)) {
-    // Use RAND(seed) for consistent random ordering across pagination
-    $query .= " ORDER BY RAND($random_seed) LIMIT $limit OFFSET $offset";
-} else {
-    // For search results, use date order
-    $query .= " ORDER BY created_at DESC LIMIT $limit OFFSET $offset";
-}
-
-// Prepare and execute the query
+// Count total matching rows with prepared statement
+$count_query = "SELECT COUNT(*) as total FROM news n LEFT JOIN authors a ON n.author_id = a.id $whereSql";
 if (!empty($params)) {
-    $stmt = $conn->prepare($query);
-    $stmt->bind_param($types, ...$params);
-    $stmt->execute();
-    $news_res = $stmt->get_result();
+    $count_stmt = $conn->prepare($count_query);
+    $count_stmt->bind_param($types, ...$params);
+    $count_stmt->execute();
+    $total_news = (int)($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $count_stmt->close();
 } else {
-    $news_res = $conn->query($query);
+    $total_news = (int)($conn->query($count_query)->fetch_assoc()['total'] ?? 0);
+}
+$total_pages = max(1, (int)ceil($total_news / $limit));
+if ($page > $total_pages) {
+    $page = $total_pages;
+    $offset = ($page - 1) * $limit;
 }
 
-// Get total count for pagination
-$count_query = "SELECT COUNT(*) as total FROM news WHERE status = 'published'";
-
-// Add category filter
-if ($selected_category && $selected_category !== 'All') {
-    $count_query .= " AND category = '" . $conn->real_escape_string($selected_category) . "'";
+// Build main query
+$query = "SELECT n.*, COALESCE(a.name, n.author, 'NewsHub') AS display_author FROM news n LEFT JOIN authors a ON n.author_id = a.id $whereSql";
+if ($search_query === '') {
+    $query .= " ORDER BY RAND($random_seed) LIMIT ? OFFSET ?";
+} else {
+    $query .= " ORDER BY n.created_at DESC LIMIT ? OFFSET ?";
 }
 
-// Add search filter
-if (!empty($search_query)) {
-    $search_escaped = $conn->real_escape_string($search_query);
-    $count_query .= " AND (title LIKE '%$search_escaped%' OR content LIKE '%$search_escaped%' OR category LIKE '%$search_escaped%' OR author LIKE '%$search_escaped%')";
-}
-
-// Execute count query
-$count_result = $conn->query($count_query);
-if (!$count_result) {
-    die("Count query failed: " . $conn->error);
-}
-
-$total_news_data = $count_result->fetch_assoc();
-$total_news = $total_news_data['total'];
-$total_pages = ceil($total_news / $limit);
+$stmt = $conn->prepare($query);
+$bindTypes = $types . 'ii';
+$bindParams = array_merge($params, [$limit, $offset]);
+$stmt->bind_param($bindTypes, ...$bindParams);
+$stmt->execute();
+$news_res = $stmt->get_result();
 
 // Get user's bookmarked news
-if (!isset($bookmarked_news)) {
-    $bookmarked_news = [];
+$bookmarked_news = [];
+$bookmark_stmt = $conn->prepare("SELECT news_id FROM bookmarks WHERE user_id = ?");
+$bookmark_stmt->bind_param("i", $user_id);
+$bookmark_stmt->execute();
+$bookmark_result = $bookmark_stmt->get_result();
+while ($row = $bookmark_result->fetch_assoc()) {
+    $bookmarked_news[] = (int)$row['news_id'];
 }
-
-// Fetch user's bookmarks if not already fetched
-if (empty($bookmarked_news) && isset($_SESSION['user_id'])) {
-    $bookmark_stmt = $conn->prepare("SELECT news_id FROM bookmarks WHERE user_id = ?");
-    $bookmark_stmt->bind_param("i", $_SESSION['user_id']);
-    $bookmark_stmt->execute();
-    $bookmark_result = $bookmark_stmt->get_result();
-    while ($row = $bookmark_result->fetch_assoc()) {
-        $bookmarked_news[] = $row['news_id'];
-    }
-}
+$bookmark_stmt->close();
 
 $total_bookmarks = count($bookmarked_news);
 
@@ -169,29 +148,21 @@ $categories = [
 ];
 
 // If it's an AJAX request, return JSON and exit
+$is_ajax = isset($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 if ($is_ajax) {
     $news_data = [];
     while($news = $news_res->fetch_assoc()) {
-        // Process image path
-        $image_path = $news['image'];
-        $web_path = '';
-        if(!empty($image_path)) {
-            $web_path = $image_path;
-            if (strpos($web_path, '/') !== 0) {
-                $web_path = '/' . $web_path;
-            }
-            $web_path = preg_replace('#/+#', '/', $web_path);
-        }
-        
+        $web_path = resolve_media_url($news['image'] ?? '', 'uploads/news/1.jpg');
+
         $news_data[] = [
-            'id' => $news['id'],
-            'title' => htmlspecialchars($news['title']),
-            'content' => htmlspecialchars(substr($news['content'], 0, 100)) . '...',
-            'category' => htmlspecialchars(strtoupper($news['category'])),
+            'id' => (int)$news['id'],
+            'title' => e($news['title']),
+            'content' => e(mb_substr(strip_tags($news['content']), 0, 100)) . '...',
+            'category' => e(strtoupper($news['category'])),
             'date' => date('M d, Y', strtotime($news['created_at'])),
             'image' => $web_path,
-            'is_bookmarked' => in_array($news['id'], $bookmarked_news),
-            'author' => htmlspecialchars($news['author'] ?? 'NewsHub')
+            'is_bookmarked' => in_array((int)$news['id'], $bookmarked_news, true),
+            'author' => e($news['display_author'] ?? ($news['author'] ?? 'NewsHub'))
         ];
     }
     
@@ -511,7 +482,57 @@ if ($is_ajax) {
             overflow-y: auto;
             z-index: 90;
             transition: transform 0.3s ease;
-            background: linear-gradient(to bottom, #134E5E, #0f3a47);
+            background: linear-gradient(180deg, #0a2f3a 0%, #134E5E 65%, #175c6d 100%);
+            border-right: 1px solid rgba(156, 203, 134, 0.16);
+        }
+
+        /* Grid / List View Switcher */
+        .nh-view-switcher {
+            display: inline-flex;
+            align-items: center;
+            background: #fff;
+            border: 1.5px solid #cfe5d3;
+            border-radius: 9999px;
+            padding: 3px;
+            gap: 4px;
+        }
+        .nh-view-btn {
+            border: none;
+            background: transparent;
+            color: #5D737E;
+            padding: 6px 14px;
+            border-radius: 9999px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+        .nh-view-btn.active {
+            background: linear-gradient(135deg, #134E5E, #71B280);
+            color: #fff;
+        }
+        #newsGrid.nh-feed-list {
+            grid-template-columns: 1fr !important;
+        }
+        #newsGrid.nh-feed-list > div:not(.col-span-full) {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+        }
+        #newsGrid.nh-feed-list > div:not(.col-span-full) > div:first-child {
+            height: 100% !important;
+            min-height: 210px;
+        }
+        @media (max-width: 768px) {
+            #newsGrid.nh-feed-list > div:not(.col-span-full) {
+                grid-template-columns: 1fr;
+            }
+            #newsGrid.nh-feed-list > div:not(.col-span-full) > div:first-child {
+                height: 192px !important;
+                min-height: 192px;
+            }
         }
 
         .content-with-fixed {
@@ -964,7 +985,7 @@ if ($is_ajax) {
                                     </div>
                                 </div>
                                 <div class="notif-footer">
-                                    <a href="notifications.php">View all notifications <i class="fas fa-arrow-right ml-1"></i></a>
+                                    <a href="user/notifications.php">View all notifications <i class="fas fa-arrow-right ml-1"></i></a>
                                 </div>
                             </div>
                         </div>
@@ -985,23 +1006,26 @@ if ($is_ajax) {
                                     <p class="text-sm font-semibold text-gray-800"><?= htmlspecialchars($user['name'] ?? 'User') ?></p>
                                     <p class="text-xs text-gray-600 truncate"><?= htmlspecialchars($user['email'] ?? '') ?></p>
                                 </div>
-                                <a href="profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-user mr-2"></i> My Profile
                                 </a>
-                                <a href="bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-bookmark mr-2"></i> My Bookmarks (<?= $total_bookmarks ?>)
                                 </a>
                                 <a href="trending.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-fire mr-2"></i> Trending News
                                 </a>
-                                <a href="reading-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/reading-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-history mr-2"></i> Reading History
                                 </a>
-                                <a href="notifications.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/notifications.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-bell mr-2"></i> Notifications
                                 </a>
-                                <a href="login-history.php" class="block px-4 py-3 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fa-solid fa-user-shield"></i> Login History 
+                                <a href="user/login-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                    <i class="fa-solid fa-user-shield mr-2"></i> Login History
+                                </a>
+                                <a href="user/change-password.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                    <i class="fas fa-key mr-2"></i> Change Password
                                 </a>
                                 <button type="button" 
                                         onclick="openLogoutModal()" 
@@ -1202,13 +1226,23 @@ if ($is_ajax) {
                         </p>
                     </div>
                     
-                    <div id="resultsCount" class="mt-4 md:mt-0 inline-block bg-[#F0F7F1] text-[#134E5E] px-4 py-2 rounded-full font-medium">
-                        Showing <?= min($limit, $news_res->num_rows) ?> of <?= $total_news ?> articles
-                        <?php if(empty($search_query)): ?>
-                            <span class="ml-2 text-[#71B280]">
-                                <i class="fas fa-random"></i> Random
-                            </span>
-                        <?php endif; ?>
+                    <div class="mt-4 md:mt-0 flex flex-wrap items-center gap-3">
+                        <div id="resultsCount" class="inline-block bg-[#F0F7F1] text-[#134E5E] px-4 py-2 rounded-full font-medium">
+                            Showing <?= min($limit, $news_res->num_rows) ?> of <?= $total_news ?> articles
+                            <?php if(empty($search_query)): ?>
+                                <span class="ml-2 text-[#71B280]">
+                                    <i class="fas fa-random"></i> Random
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="nh-view-switcher" role="group" aria-label="Article Layout View">
+                            <button type="button" class="nh-view-btn active" data-feed-view="grid" onclick="setFeedView('grid')">
+                                <i class="fas fa-th-large"></i> Grid
+                            </button>
+                            <button type="button" class="nh-view-btn" data-feed-view="list" onclick="setFeedView('list')">
+                                <i class="fas fa-list"></i> List
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1235,11 +1269,7 @@ if ($is_ajax) {
                         <?php 
                         $image_path = $news['image'];
                         if(!empty($image_path)): 
-                            $web_path = $image_path;
-                            if (strpos($web_path, '/') !== 0) {
-                                $web_path = '/' . $web_path;
-                            }
-                            $web_path = preg_replace('#/+#', '/', $web_path);
+                            $web_path = resolve_media_url($image_path, 'uploads/news/1.jpg');
                         ?>
                             <div class="relative h-48 overflow-hidden">
                                 <img src="<?= htmlspecialchars($web_path) ?>" 
@@ -1292,7 +1322,7 @@ if ($is_ajax) {
                                 </span>
                                 <span class="text-xs text-gray-500 flex items-center">
                                     <i class="fas fa-user w-3 h-3 mr-1"></i>
-                                    <?= htmlspecialchars($news['author'] ?? 'NewsHub') ?>
+                                    <?= htmlspecialchars($news['display_author'] ?? 'NewsHub') ?>
                                 </span>
                             </div>
                             
@@ -1380,9 +1410,9 @@ if ($is_ajax) {
                                 <ul class="space-y-2 text-sm">
                                     <li><a href="index.php" class="hover:text-[#9CCB86] transition-colors">All News</a></li>
                                     <li><a href="trending.php" class="hover:text-[#9CCB86] transition-colors">Trending</a></li>
-                                    <li><a href="bookmarks.php" class="hover:text-[#9CCB86] transition-colors">Bookmarks</a></li>
-                                    <li><a href="profile.php" class="hover:text-[#9CCB86] transition-colors">Profile</a></li>
-                                    <li><a href="notifications.php" class="hover:text-[#9CCB86] transition-colors">Notifications</a></li>
+                                    <li><a href="user/bookmarks.php" class="hover:text-[#9CCB86] transition-colors">Bookmarks</a></li>
+                                    <li><a href="user/profile.php" class="hover:text-[#9CCB86] transition-colors">Profile</a></li>
+                                    <li><a href="user/notifications.php" class="hover:text-[#9CCB86] transition-colors">Notifications</a></li>
                                 </ul>
                             </div>
                             <div>
@@ -1422,7 +1452,8 @@ if ($is_ajax) {
                 <button type="button" class="logout-modal-cancel" onclick="closeLogoutModal()">
                     <i class="fas fa-times mr-2"></i> Cancel
                 </button>
-                <form id="logoutForm" action="logout.php" method="POST" style="display: none;">
+                <form id="logoutForm" action="user/logout.php" method="POST" style="display: none;">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="logout" value="1">
                 </form>
                 <button type="button" class="logout-modal-confirm" onclick="submitLogout()">
@@ -1450,9 +1481,11 @@ if ($is_ajax) {
             }
         }
 
+        const CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
+
         async function loadNotifications() {
             try {
-                const response = await fetch('fetch_notifications.php');
+                const response = await fetch('ajax/notifications.php?action=fetch');
                 const data = await response.json();
                 
                 const notifList = document.getElementById('notifList');
@@ -1518,10 +1551,13 @@ if ($is_ajax) {
 
         function openNotification(notifId, newsId) {
             // Mark as read
-            fetch('mark_notification_read.php', {
+            fetch('ajax/notifications.php', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `id=${notifId}`
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': CSRF_TOKEN
+                },
+                body: `action=mark_read&id=${encodeURIComponent(notifId)}&csrf_token=${encodeURIComponent(CSRF_TOKEN)}`
             });
             
             // Update badge count
@@ -1545,7 +1581,14 @@ if ($is_ajax) {
 
         async function markAllAsRead() {
             try {
-                await fetch('mark_all_notifications_read.php', { method: 'POST' });
+                await fetch('ajax/notifications.php?action=mark_all_read', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRF-Token': CSRF_TOKEN
+                    },
+                    body: `action=mark_all_read&csrf_token=${encodeURIComponent(CSRF_TOKEN)}`
+                });
                 loadNotifications();
                 document.getElementById('notifBadge').classList.remove('show');
                 showToast('All notifications marked as read', 'success');
@@ -1564,7 +1607,7 @@ if ($is_ajax) {
         function startNotificationCheck() {
             if (notificationInterval) clearInterval(notificationInterval);
             notificationInterval = setInterval(() => {
-                fetch('fetch_notifications.php')
+                fetch('ajax/notifications.php?action=fetch')
                     .then(res => res.json())
                     .then(data => {
                         const badge = document.getElementById('notifBadge');
@@ -1665,7 +1708,7 @@ if ($is_ajax) {
                 </div>
                 <div class="toast-content">
                     <div class="toast-title">${type === 'success' ? 'Success!' : type === 'error' ? 'Error!' : 'Info!'}</div>
-                    <div class="toast-message">${message}</div>
+                    <div class="toast-message">${escapeHtml(String(message))}</div>
                 </div>
                 <button class="toast-close" onclick="this.parentElement.remove()">
                     <i class="fas fa-times"></i>
@@ -1705,10 +1748,13 @@ if ($is_ajax) {
             }
             
             try {
-                const response = await fetch('bookmarks.php', {
+                const response = await fetch('user/bookmarks.php', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ news_id: newsId })
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': CSRF_TOKEN
+                    },
+                    body: JSON.stringify({ news_id: newsId, csrf_token: CSRF_TOKEN })
                 });
 
                 const result = await response.json();
@@ -1733,7 +1779,7 @@ if ($is_ajax) {
                     showToast('Bookmark removed successfully!', 'info');
                 }
 
-                const bookmarkCountElement = document.querySelector('a[href="bookmarks.php"]');
+                const bookmarkCountElement = document.querySelector('a[href="user/bookmarks.php"]');
                 if (bookmarkCountElement) {
                     const currentText = bookmarkCountElement.textContent;
                     const match = currentText.match(/\((\d+)\)/);
@@ -1774,7 +1820,7 @@ if ($is_ajax) {
                     </div>
                 `;
                 
-                const response = await fetch('ajax/generate_seed.php');
+                const response = await fetch('index.php?action=generate_seed');
                 const data = await response.json();
                 
                 if (data.success) {
@@ -1855,8 +1901,21 @@ if ($is_ajax) {
 
             // Auto-refresh random seed after 30 minutes
             setTimeout(() => {
-                fetch('ajax/refresh_seed.php');
+                fetch('index.php?action=refresh_seed');
             }, 30 * 60 * 1000);
+
+            // Feed Grid / List view switcher
+            window.setFeedView = function(mode) {
+                const grid = document.getElementById('newsGrid');
+                if (grid) {
+                    grid.classList.toggle('nh-feed-list', mode === 'list');
+                }
+                document.querySelectorAll('[data-feed-view]').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.feedView === mode);
+                });
+                localStorage.setItem('nh_feed_view', mode);
+            };
+            setFeedView(localStorage.getItem('nh_feed_view') || 'grid');
 
             // Start notification checker
             startNotificationCheck();

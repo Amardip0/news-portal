@@ -1,230 +1,215 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-// Check if user is admin
-if(!isset($_SESSION['admin']) || !isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+// Check if user is admin and verify active DB status
+$admin_data = require_admin_auth($conn, 'login.php');
 
 $message = '';
 $error = '';
 
-$admin_id = $_SESSION['admin_id'] ?? 0;
-$admin_email = $_SESSION['admin_email'] ?? '';
-$admin_role = $_SESSION['admin_role'] ?? 'admin';
-$admin_name = $_SESSION['admin_name'] ?? 'Admin';
+$admin_id = (int)$admin_data['id'];
+$admin_email = $_SESSION['admin_email'] ?? $admin_data['email'];
+$admin_role = $admin_data['role'] ?? 'admin';
+$admin_name = $admin_data['name'] ?? ($_SESSION['admin_name'] ?? 'Admin');
 
-// Determine permissions
-$is_super_admin = false;
-$is_main_admin = false;
-
-// Check if super admin by email
-if($admin_email === 'superadmin@email.com') {
-    $is_super_admin = true;
+$is_main_admin = (int)($admin_data['is_main_admin'] ?? 0);
+$is_super_admin = ($admin_email === 'superadmin@email.com' || $admin_role === 'superadmin' || $is_main_admin === 1);
+if ($is_super_admin) {
     $admin_role = 'superadmin';
 }
 
-// Get admin data from database
-$stmt = $conn->prepare("SELECT role, is_main_admin FROM admin WHERE id = ?");
-$stmt->bind_param("i", $admin_id);
-$stmt->execute();
-$result = $stmt->get_result();
-
-if($result->num_rows > 0) {
-    $admin_data = $result->fetch_assoc();
-    $admin_role = $admin_data['role'] ?? $admin_role;
-    $is_main_admin = $admin_data['is_main_admin'] ?? 0;
-    
-    if($admin_email === 'superadmin@email.com') {
-        $admin_role = 'superadmin';
-        $is_super_admin = true;
-    }
-}
-$stmt->close();
-
 // Handle Add New Admin
-if(isset($_POST['add_admin']) && ($is_main_admin || $is_super_admin)) {
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $password = trim($_POST['password']);
-    $confirm_password = trim($_POST['confirm_password']);
-    $role = trim($_POST['role']);
-    
-    // Validation
-    if(empty($name) || empty($email) || empty($password) || empty($role)) {
-        $error = "All fields are required!";
-    } elseif(!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $error = "Invalid email format!";
-    } elseif($password !== $confirm_password) {
-        $error = "Passwords do not match!";
-    } elseif(strlen($password) < 6) {
-        $error = "Password must be at least 6 characters!";
-    } elseif($role === 'superadmin' && !$is_super_admin) {
-        $error = "Only Super Admin can create Super Admin accounts!";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_admin']) && ($is_main_admin || $is_super_admin)) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        // Check if email exists
-        $check_stmt = $conn->prepare("SELECT id FROM admin WHERE email = ?");
-        $check_stmt->bind_param("s", $email);
-        $check_stmt->execute();
-        $check_result = $check_stmt->get_result();
-        
-        if($check_result->num_rows > 0) {
-            $error = "Admin with this email already exists!";
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $password = trim($_POST['password'] ?? '');
+        $confirm_password = trim($_POST['confirm_password'] ?? '');
+        $role = trim($_POST['role'] ?? 'admin');
+
+        if (empty($name) || empty($email) || empty($password) || empty($role)) {
+            $error = "All fields are required!";
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $error = "Invalid email format!";
+        } elseif ($password !== $confirm_password) {
+            $error = "Passwords do not match!";
+        } elseif (strlen($password) < 6) {
+            $error = "Password must be at least 6 characters!";
+        } elseif ($role === 'superadmin' && !$is_super_admin) {
+            $error = "Only Super Admin can create Super Admin accounts!";
         } else {
-            $hashed_password = password_hash($password, PASSWORD_DEFAULT);
-            $is_main_admin_val = ($role === 'superadmin') ? 1 : 0;
-            
-            $stmt = $conn->prepare("INSERT INTO admin (name, email, password, role, status, is_main_admin, created_at) 
-                                   VALUES (?, ?, ?, ?, 'active', ?, NOW())");
-            $stmt->bind_param("ssssi", $name, $email, $hashed_password, $role, $is_main_admin_val);
-            
-            if($stmt->execute()) {
-                $message = "Admin added successfully!";
+            $check_stmt = $conn->prepare("SELECT id FROM admin WHERE email = ?");
+            $check_stmt->bind_param("s", $email);
+            $check_stmt->execute();
+            if ($check_stmt->get_result()->num_rows > 0) {
+                $error = "Admin with this email already exists!";
             } else {
-                $error = "Error adding admin: " . $conn->error;
+                $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+                $is_main_admin_val = ($role === 'superadmin') ? 1 : 0;
+                $stmt = $conn->prepare("INSERT INTO admin (name, email, password, role, status, is_main_admin, created_at) VALUES (?, ?, ?, ?, 'active', ?, NOW())");
+                $stmt->bind_param("ssssi", $name, $email, $hashed_password, $role, $is_main_admin_val);
+                if ($stmt->execute()) {
+                    $message = "Admin added successfully!";
+                } else {
+                    $error = "Error adding admin: " . $conn->error;
+                }
+                $stmt->close();
             }
-            $stmt->close();
+            $check_stmt->close();
         }
-        $check_stmt->close();
     }
 }
 
 // Handle Update Admin
-if(isset($_POST['update_admin'])) {
-    $id = $_POST['admin_id'];
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $role = trim($_POST['role']);
-    $status = $_POST['status'];
-    
-    // Get target admin info
-    $target_stmt = $conn->prepare("SELECT is_main_admin FROM admin WHERE id = ?");
-    $target_stmt->bind_param("i", $id);
-    $target_stmt->execute();
-    $target_result = $target_stmt->get_result();
-    $target_admin = $target_result->fetch_assoc();
-    
-    // Check permissions
-    $can_edit = false;
-    if($is_super_admin) {
-        $can_edit = true;
-    } elseif($is_main_admin && !$target_admin['is_main_admin']) {
-        $can_edit = true;
-    } elseif($id == $admin_id) {
-        // Admins can edit their own info (except role)
-        $can_edit = true;
-    }
-    
-    if(!$can_edit) {
-        $error = "You don't have permission to edit this admin!";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_admin'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        // Check email uniqueness
-        $check_stmt = $conn->prepare("SELECT id FROM admin WHERE email = ? AND id != ?");
-        $check_stmt->bind_param("si", $email, $id);
-        $check_stmt->execute();
-        $check_result = $check_stmt->get_result();
-        
-        if($check_result->num_rows > 0) {
-            $error = "Another admin already has this email!";
+        $id = (int)($_POST['admin_id'] ?? 0);
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $role = trim($_POST['role'] ?? 'admin');
+        $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
+
+        $target_stmt = $conn->prepare("SELECT role, status, is_main_admin FROM admin WHERE id = ?");
+        $target_stmt->bind_param("i", $id);
+        $target_stmt->execute();
+        $target_admin = $target_stmt->get_result()->fetch_assoc();
+        $target_stmt->close();
+
+        if (!$target_admin) {
+            $error = "Admin not found!";
         } else {
-            $stmt = $conn->prepare("UPDATE admin SET name = ?, email = ?, role = ?, status = ?, updated_at = NOW() WHERE id = ?");
-            $stmt->bind_param("ssssi", $name, $email, $role, $status, $id);
-            
-            if($stmt->execute()) {
-                $message = "Admin updated successfully!";
+            $can_edit = false;
+            $can_change_role = false;
+            if ($is_super_admin) {
+                $can_edit = true;
+                $can_change_role = true;
+            } elseif ($is_main_admin && !$target_admin['is_main_admin']) {
+                $can_edit = true;
+                $can_change_role = ($role !== 'superadmin');
+            } elseif ($id === $admin_id) {
+                $can_edit = true;
+                $can_change_role = false;
+            }
+
+            if (!$can_edit) {
+                $error = "You don't have permission to edit this admin!";
             } else {
-                $error = "Error updating admin: " . $conn->error;
+                if (!$can_change_role) {
+                    $role = $target_admin['role'] ?? 'admin';
+                    $status = $target_admin['status'] ?? 'active';
+                }
+
+                $check_stmt = $conn->prepare("SELECT id FROM admin WHERE email = ? AND id != ?");
+                $check_stmt->bind_param("si", $email, $id);
+                $check_stmt->execute();
+                if ($check_stmt->get_result()->num_rows > 0) {
+                    $error = "Another admin already has this email!";
+                } else {
+                    $stmt = $conn->prepare("UPDATE admin SET name = ?, email = ?, role = ?, status = ?, updated_at = NOW() WHERE id = ?");
+                    $stmt->bind_param("ssssi", $name, $email, $role, $status, $id);
+                    if ($stmt->execute()) {
+                        $message = "Admin updated successfully!";
+                    } else {
+                        $error = "Error updating admin: " . $conn->error;
+                    }
+                    $stmt->close();
+                }
+                $check_stmt->close();
+            }
+        }
+    }
+}
+
+// Handle Delete Admin (CSRF protected)
+if (isset($_GET['delete_admin'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $error = "Security check failed. Please refresh and try again.";
+    } else {
+        $id = intval($_GET['delete_admin']);
+        $can_delete = false;
+        if ($id == $admin_id) {
+            $error = "You cannot delete your own account!";
+        } elseif ($is_super_admin) {
+            $can_delete = true;
+        } elseif ($is_main_admin) {
+            $target_stmt = $conn->prepare("SELECT is_main_admin FROM admin WHERE id = ?");
+            $target_stmt->bind_param("i", $id);
+            $target_stmt->execute();
+            $target_result = $target_stmt->get_result();
+            if ($target_result->num_rows > 0) {
+                $target_admin = $target_result->fetch_assoc();
+                if (!$target_admin['is_main_admin']) {
+                    $can_delete = true;
+                } else {
+                    $error = "You cannot delete another main admin!";
+                }
+            }
+            $target_stmt->close();
+        } else {
+            $error = "You don't have permission to delete administrators!";
+        }
+
+        if ($can_delete) {
+            $stmt = $conn->prepare("DELETE FROM admin WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            if ($stmt->execute()) {
+                $message = "Admin deleted successfully!";
+            } else {
+                $error = "Error deleting admin: " . $conn->error;
             }
             $stmt->close();
         }
-        $check_stmt->close();
-    }
-    $target_stmt->close();
-}
-
-// Handle Delete Admin
-if(isset($_GET['delete_admin'])) {
-    $id = intval($_GET['delete_admin']);
-    
-    // Check permissions
-    $can_delete = false;
-    
-    if($id == $admin_id) {
-        $error = "You cannot delete your own account!";
-    } elseif($is_super_admin) {
-        $can_delete = true;
-    } elseif($is_main_admin) {
-        // Check if target is not main admin
-        $target_stmt = $conn->prepare("SELECT is_main_admin FROM admin WHERE id = ?");
-        $target_stmt->bind_param("i", $id);
-        $target_stmt->execute();
-        $target_result = $target_stmt->get_result();
-        if($target_result->num_rows > 0) {
-            $target_admin = $target_result->fetch_assoc();
-            if(!$target_admin['is_main_admin']) {
-                $can_delete = true;
-            } else {
-                $error = "You cannot delete another main admin!";
-            }
-        }
-        $target_stmt->close();
-    }
-    
-    if($can_delete) {
-        $stmt = $conn->prepare("DELETE FROM admin WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        
-        if($stmt->execute()) {
-            $message = "Admin deleted successfully!";
-        } else {
-            $error = "Error deleting admin: " . $conn->error;
-        }
-        $stmt->close();
     }
 }
 
 // Handle Reset Password
-if(isset($_POST['reset_password'])) {
-    $id = $_POST['admin_id'];
-    
-    if($id == $admin_id) {
-        $error = "You cannot reset your own password from here!";
-    } elseif($is_super_admin || $is_main_admin) {
-        $new_password = bin2hex(random_bytes(4)); // 8 character random password
-        $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-        
-        $stmt = $conn->prepare("UPDATE admin SET password = ?, updated_at = NOW() WHERE id = ?");
-        $stmt->bind_param("si", $hashed_password, $id);
-        
-        if($stmt->execute()) {
-            $message = "Password reset successfully! New password: <strong>$new_password</strong>";
-        } else {
-            $error = "Error resetting password: " . $conn->error;
-        }
-        $stmt->close();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reset_password'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        $error = "You don't have permission to reset passwords!";
+        $id = (int)($_POST['admin_id'] ?? 0);
+        if ($id === $admin_id) {
+            $error = "You cannot reset your own password from here!";
+        } elseif ($is_super_admin || $is_main_admin) {
+            $new_password = bin2hex(random_bytes(4));
+            $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("UPDATE admin SET password = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("si", $hashed_password, $id);
+            if ($stmt->execute()) {
+                $message = "Password reset successfully! New password: " . $new_password;
+            } else {
+                $error = "Error resetting password: " . $conn->error;
+            }
+            $stmt->close();
+        } else {
+            $error = "You don't have permission to reset passwords!";
+        }
     }
 }
 
-// Handle Delete User
-if(isset($_GET['delete_user'])) {
-    $id = intval($_GET['delete_user']);
-    
-    if($is_main_admin || $is_super_admin) {
-        $stmt = $conn->prepare("DELETE FROM users WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        
-        if($stmt->execute()) {
-            $message = "User deleted successfully!";
-        } else {
-            $error = "Error deleting user: " . $conn->error;
-        }
-        $stmt->close();
+// Handle Delete User (CSRF protected)
+if (isset($_GET['delete_user'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        $error = "You don't have permission to delete users!";
+        $id = intval($_GET['delete_user']);
+        if ($is_main_admin || $is_super_admin) {
+            $stmt = $conn->prepare("DELETE FROM users WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            if ($stmt->execute()) {
+                $message = "User deleted successfully!";
+            } else {
+                $error = "Error deleting user: " . $conn->error;
+            }
+            $stmt->close();
+        } else {
+            $error = "You don't have permission to delete users!";
+        }
     }
 }
 
@@ -232,14 +217,17 @@ if(isset($_GET['delete_user'])) {
 $admins_query = "SELECT * FROM admin ORDER BY is_main_admin DESC, FIELD(role, 'superadmin', 'admin', 'moderator', 'editor'), id DESC";
 $admins_result = $conn->query($admins_query);
 
-// Fetch all users
-$search = $_GET['search'] ?? '';
-$users_query = "SELECT * FROM users WHERE 1=1";
-if($search) {
-    $users_query .= " AND (name LIKE '%$search%' OR email LIKE '%$search%')";
+// Fetch all users safely with prepared statement
+$search = trim($_GET['search'] ?? '');
+if ($search !== '') {
+    $like = "%$search%";
+    $u_stmt = $conn->prepare("SELECT * FROM users WHERE name LIKE ? OR email LIKE ? ORDER BY created_at DESC");
+    $u_stmt->bind_param("ss", $like, $like);
+    $u_stmt->execute();
+    $users_result = $u_stmt->get_result();
+} else {
+    $users_result = $conn->query("SELECT * FROM users ORDER BY created_at DESC");
 }
-$users_query .= " ORDER BY created_at DESC";
-$users_result = $conn->query($users_query);
 
 // Get statistics
 $stats = [
@@ -284,7 +272,7 @@ $stats = [
             --success: #28a745;
             --info: #17a2b8;
             --gold: #ffd700;
-            --purple: #9c27b0;
+            --purple: #2E8B57;
         }
 
         * {
@@ -1007,78 +995,9 @@ $stats = [
     </style>
 </head>
 <body>
-    <!-- Mobile Menu Button -->
-    <button class="mobile-menu-btn" onclick="toggleSidebar()">
-        <i class="fas fa-bars"></i>
-    </button>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h2><i class="fas fa-leaf"></i> Forest Admin</h2>
-            <p>Admin & User Management</p>
-        </div>
-        
-        <nav class="sidebar-nav">
-            <a href="dashboard.php">
-                <i class="fas fa-tachometer-alt"></i>
-                <span>Dashboard</span>
-            </a>
-            
-            <a href="manage-news.php">
-                <i class="fas fa-newspaper"></i>
-                <span>Manage News</span>
-            </a>
-            
-            <a href="manage-authors.php">
-                <i class="fas fa-users"></i>
-                <span>Manage Authors</span>
-            </a>
-            
-            <a href="manage-comments.php">
-                <i class="fas fa-comments"></i>
-                <span>Manage Comments</span>
-            </a>
-            
-            <a href="manage-admins.php" class="active">
-                <i class="fas fa-user-shield"></i>
-                <span>Manage Admins</span>
-            </a>
-            
-            <a href="manage-users.php">
-                <i class="fas fa-users-cog"></i>
-                <span>Manage Users</span>
-            </a>
-            
-            <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-                <i class="fas fa-sign-out-alt"></i>
-                <span>Logout</span>
-            </a>
-        </nav>
-        
-        <div class="sidebar-stats">
-            <div class="stat-item">
-                <span>Your Role:</span>
-                <span style="color: <?= $is_main_admin ? 'var(--gold)' : ($admin_role === 'superadmin' ? 'var(--purple)' : 'var(--success)') ?>; font-weight: bold;">
-                    <?= $is_main_admin ? 'Main Admin' : ($admin_role === 'superadmin' ? 'Super Admin' : ucfirst($admin_role)) ?>
-                </span>
-            </div>
-            <div class="stat-item">
-                <span>Total Admins:</span>
-                <span style="color: var(--forest-light); font-weight: bold;"><?= $stats['total_admins'] ?></span>
-            </div>
-            <div class="stat-item">
-                <span>Active Admins:</span>
-                <span style="color: var(--success); font-weight: bold;"><?= $stats['active_admins'] ?></span>
-            </div>
-        </div>
-        
-        <div class="sidebar-footer">
-            <p>© 2026 Forest Green Admin</p>
-        </div>
-    </div>
-
-    <!-- Main Content -->
+<!-- Main Content -->
     <div class="main-content">
         <!-- Header -->
         <div class="header">
@@ -1110,14 +1029,14 @@ $stats = [
         <?php if($message): ?>
             <div class="alert alert-success">
                 <i class="fas fa-check-circle"></i>
-                <?= $message ?>
+                <?= e($message) ?>
             </div>
         <?php endif; ?>
         
         <?php if($error): ?>
             <div class="alert alert-error">
                 <i class="fas fa-exclamation-circle"></i>
-                <?= $error ?>
+                <?= e($error) ?>
             </div>
         <?php endif; ?>
 
@@ -1170,10 +1089,10 @@ $stats = [
 
         <!-- Tabs -->
         <div class="tabs">
-            <button class="tab-btn active" onclick="switchTab('admins')">
+            <button class="tab-btn active" onclick="switchTab('admins', this)">
                 <i class="fas fa-user-shield"></i> Admins (<?= $stats['total_admins'] ?>)
             </button>
-            <button class="tab-btn" onclick="switchTab('users')">
+            <button class="tab-btn" onclick="switchTab('users', this)">
                 <i class="fas fa-users"></i> Users (<?= $stats['total_users'] ?>)
             </button>
         </div>
@@ -1266,7 +1185,7 @@ $stats = [
                                             <button class="btn-action btn-reset" onclick="resetPassword(<?= $admin['id'] ?>, '<?= addslashes(htmlspecialchars($admin['name'])) ?>')">
                                                 <i class="fas fa-key"></i> Reset
                                             </button>
-                                            <a href="?delete_admin=<?= $admin['id'] ?>" 
+                                            <a href="?delete_admin=<?= $admin['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                class="btn-action btn-delete"
                                                onclick="return confirm('Are you sure you want to delete admin: <?= addslashes($admin['name']) ?>?')">
                                                 <i class="fas fa-trash"></i> Delete
@@ -1361,7 +1280,7 @@ $stats = [
                                             <i class="fas fa-eye"></i> View
                                         </a>
                                         <?php if($is_main_admin || $is_super_admin): ?>
-                                            <a href="?delete_user=<?= $user['id'] ?>" 
+                                            <a href="?delete_user=<?= $user['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                class="btn-action btn-delete" 
                                                onclick="return confirm('Are you sure you want to delete user: <?= addslashes($user['name']) ?>?')">
                                                 <i class="fas fa-trash"></i> Delete
@@ -1403,6 +1322,7 @@ $stats = [
                 </button>
             </div>
             <form method="POST" id="adminForm">
+                <?= csrf_field() ?>
                 <input type="hidden" name="admin_id" id="admin_id">
                 <div class="modal-body">
                     <div class="form-group">
@@ -1467,6 +1387,7 @@ $stats = [
                 </button>
             </div>
             <form method="POST" id="resetForm">
+                <?= csrf_field() ?>
                 <input type="hidden" name="admin_id" id="reset_admin_id">
                 <div class="modal-body">
                     <p>Are you sure you want to reset password for <strong id="reset_admin_name"></strong>?</p>
@@ -1490,25 +1411,20 @@ $stats = [
     </div>
 
     <script>
-        // Mobile sidebar toggle
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            sidebar.classList.toggle('active');
-        }
-
         // Tab switching
-        function switchTab(tabName) {
-            // Update tabs
+        function switchTab(tabName, btnEl) {
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 btn.classList.remove('active');
             });
-            event.target.classList.add('active');
-            
-            // Update content
+            if (btnEl) {
+                btnEl.classList.add('active');
+            }
+
             document.querySelectorAll('.table-card').forEach(content => {
                 content.style.display = 'none';
             });
-            document.getElementById(tabName + 'Tab').style.display = 'block';
+            const target = document.getElementById(tabName + 'Tab');
+            if (target) target.style.display = 'block';
         }
 
         // Modal functions
@@ -1522,36 +1438,37 @@ $stats = [
             document.getElementById('statusField').style.display = 'none';
             document.getElementById('passwordField').style.display = 'block';
             document.getElementById('confirmPasswordField').style.display = 'block';
+            document.getElementById('password').required = true;
+            document.getElementById('confirm_password').required = true;
+            document.getElementById('submitBtn').name = 'add_admin';
             document.getElementById('adminModal').style.display = 'flex';
         }
 
         function editAdmin(id) {
-            fetch('get_admin_details.php?id=' + id)
+            fetch('admin-profile.php?id=' + encodeURIComponent(id))
                 .then(response => response.json())
                 .then(data => {
-                    if(data.error) {
+                    if (data.error) {
                         alert(data.error);
                         return;
                     }
-                    
+
                     document.getElementById('modalTitle').innerHTML = '<i class="fas fa-edit"></i> Edit Admin';
                     document.getElementById('submitButtonText').textContent = 'Update Admin';
                     document.getElementById('admin_id').value = data.id;
                     document.getElementById('name').value = data.name;
                     document.getElementById('email').value = data.email;
-                    document.getElementById('role').value = data.role;
-                    document.getElementById('status').value = data.status;
+                    document.getElementById('role').value = data.role || 'admin';
+                    document.getElementById('status').value = data.status || 'active';
                     document.getElementById('statusField').style.display = 'block';
                     document.getElementById('passwordField').style.display = 'none';
                     document.getElementById('confirmPasswordField').style.display = 'none';
+                    document.getElementById('password').required = false;
+                    document.getElementById('confirm_password').required = false;
+                    document.getElementById('password').value = '';
+                    document.getElementById('confirm_password').value = '';
+                    document.getElementById('submitBtn').name = 'update_admin';
                     document.getElementById('adminModal').style.display = 'flex';
-                    
-                    // Change form submit
-                    const form = document.getElementById('adminForm');
-                    const oldBtn = document.querySelector('button[name="add_admin"]');
-                    if(oldBtn) {
-                        oldBtn.name = 'update_admin';
-                    }
                 })
                 .catch(error => {
                     console.error('Error:', error);
@@ -1573,19 +1490,19 @@ $stats = [
             document.getElementById('resetModal').style.display = 'none';
         }
 
-        // Form validation
+        // Form validation (only check passwords when passwordField is visible)
         document.getElementById('adminForm')?.addEventListener('submit', function(e) {
+            const passwordField = document.getElementById('passwordField');
             const password = document.getElementById('password');
             const confirmPassword = document.getElementById('confirm_password');
-            
-            if(password && confirmPassword && password.style.display !== 'none') {
-                if(password.value.length < 6) {
+
+            if (passwordField && passwordField.style.display !== 'none') {
+                if (password.value.length < 6) {
                     e.preventDefault();
                     alert('Password must be at least 6 characters!');
                     return false;
                 }
-                
-                if(password.value !== confirmPassword.value) {
+                if (password.value !== confirmPassword.value) {
                     e.preventDefault();
                     alert('Passwords do not match!');
                     return false;
@@ -1609,17 +1526,6 @@ $stats = [
             });
         }, 5000);
 
-        // Close sidebar on mobile when clicking outside
-        document.addEventListener('click', function(event) {
-            const sidebar = document.getElementById('sidebar');
-            const mobileBtn = document.querySelector('.mobile-menu-btn');
-            
-            if(window.innerWidth <= 992 && sidebar.classList.contains('active') && 
-               !sidebar.contains(event.target) && !mobileBtn.contains(event.target)) {
-                sidebar.classList.remove('active');
-            }
-        });
-
         // Initialize
         document.addEventListener('DOMContentLoaded', function() {
             // Show active tab
@@ -1627,17 +1533,9 @@ $stats = [
             
             // Add keyboard shortcuts
             document.addEventListener('keydown', function(e) {
-                // Escape to close modals
-                if(e.key === 'Escape') {
+                if (e.key === 'Escape') {
                     closeModal();
                     closeResetModal();
-                }
-                // Ctrl+A to add admin
-                if(e.ctrlKey && e.key === 'a') {
-                    e.preventDefault();
-                    if(document.querySelector('.btn-primary')) {
-                        document.querySelector('.btn-primary').click();
-                    }
                 }
             });
         });

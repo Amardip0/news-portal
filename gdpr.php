@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -10,15 +10,14 @@ require 'admin/config.php';
     <title>GDPR Compliance - News Hub</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/feather-icons"></script>
-    <script src="components/navbar.js"></script>
-    <script src="components/footer.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body class="bg-gray-100">
-    <custom-navbar></custom-navbar>
+<body class="bg-[#F0F7F1] min-h-screen flex flex-col">
+    <?php include __DIR__ . '/includes/navbar.php'; ?>
 
-    <div class="container mx-auto px-4 py-8 max-w-4xl">
-        <div class="bg-white rounded-lg shadow-md p-8">
-            <h1 class="text-3xl font-bold text-indigo-800 mb-6">GDPR Compliance</h1>
+    <div class="container mx-auto px-4 py-8 max-w-4xl flex-grow">
+        <div class="bg-white rounded-2xl shadow-md p-8 border border-[#d6e8d9]">
+            <h1 class="text-3xl font-bold text-[#134E5E] mb-6">GDPR Compliance</h1>
             <p class="text-gray-600 mb-6">Last updated: <?= date('F d, Y') ?></p>
 
             <div class="space-y-6">
@@ -113,13 +112,15 @@ require 'admin/config.php';
                 <section>
                     <h2 class="text-xl font-semibold text-gray-800 mb-3">9. Contact Us</h2>
                     <p class="text-gray-600">If you have any questions about our GDPR compliance or wish to exercise any of your rights, please contact us at:</p>
-                    <p class="text-indigo-600 mt-2">gdpr@newsnesthub.com</p>
+                    <p class="text-[#134E5E] font-medium mt-2">gdpr@newsnesthub.com</p>
                 </section>
             </div>
         </div>
     </div>
 
-    <custom-footer></custom-footer>
-    <script>feather.replace();</script>
+    <div class="container mx-auto px-4">
+        <?php include __DIR__ . '/includes/footer.php'; ?>
+    </div>
+    <script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
 </body>
 </html>

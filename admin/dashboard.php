@@ -1,30 +1,37 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-if(!isset($_SESSION['admin'])){
-    header("Location: login.php");
-    exit;
+$adminRow = require_admin_auth($conn, 'login.php', isset($_GET['ajax']));
+$admin_id = (int)$adminRow['id'];
+
+if (($_GET['ajax'] ?? '') === 'pending_count') {
+    $pending_authors = (int)($conn->query("SELECT COUNT(*) AS cnt FROM authors WHERE author_status = 'pending'")->fetch_assoc()['cnt'] ?? 0);
+    $pending_news = (int)($conn->query("SELECT COUNT(*) AS cnt FROM news WHERE status = 'pending'")->fetch_assoc()['cnt'] ?? 0);
+    json_response([
+        'pending'      => $pending_authors,
+        'pending_news' => $pending_news,
+    ]);
 }
-
-$admin_id = $_SESSION['admin'];
 
 // Get admin info from admin table
 $admin_query = $conn->prepare("SELECT name, email FROM admin WHERE id = ?");
 $admin_query->bind_param("i", $admin_id);
 $admin_query->execute();
-$admin_result = $admin_query->get_result();
-$admin = $admin_result->fetch_assoc();
+$admin = $admin_query->get_result()->fetch_assoc();
+$admin_query->close();
 
 // Stats from different tables
-$total_news = $conn->query("SELECT COUNT(*) AS total FROM news")->fetch_assoc()['total'];
-$total_users = $conn->query("SELECT COUNT(*) AS total FROM users")->fetch_assoc()['total'];
-$total_comments = $conn->query("SELECT COUNT(*) AS total FROM comments")->fetch_assoc()['total'];
-$total_bookmarks = $conn->query("SELECT COUNT(*) AS total FROM bookmarks")->fetch_assoc()['total'];
+$total_news = (int)($conn->query("SELECT COUNT(*) AS total FROM news")->fetch_assoc()['total'] ?? 0);
+$total_users = (int)($conn->query("SELECT COUNT(*) AS total FROM users")->fetch_assoc()['total'] ?? 0);
+$total_comments = (int)($conn->query("SELECT COUNT(*) AS total FROM comments")->fetch_assoc()['total'] ?? 0);
+$total_bookmarks = (int)($conn->query("SELECT COUNT(*) AS total FROM bookmarks")->fetch_assoc()['total'] ?? 0);
+$total_views = (int)($conn->query("SELECT COUNT(*) AS total FROM views")->fetch_assoc()['total'] ?? 0);
+$total_published_news = (int)($conn->query("SELECT COUNT(*) AS total FROM news WHERE status = 'published'")->fetch_assoc()['total'] ?? 0);
 
 // Authors stats from authors table
-$total_authors = $conn->query("SELECT COUNT(*) AS total FROM authors")->fetch_assoc()['total'];
-$pending_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE author_status = 'pending'")->fetch_assoc()['total'];
+$total_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors")->fetch_assoc()['total'] ?? 0);
+$pending_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHERE author_status = 'pending'")->fetch_assoc()['total'] ?? 0);
 
 // Today's stats
 $today = date('Y-m-d');
@@ -1041,6 +1048,7 @@ for ($i = 5; $i >= 0; $i--) {
                 Cancel
             </button>
             <form id="logoutForm" action="logout.php" method="POST" style="display: none;">
+                <?= csrf_field() ?>
                 <input type="hidden" name="logout" value="1">
             </form>
             <button type="button" class="logout-modal-confirm" onclick="performLogout()">
@@ -1054,69 +1062,8 @@ for ($i = 5; $i >= 0; $i--) {
 
 
 
-  <!-- Mobile Menu Toggle -->
-  <button class="menu-toggle" id="menuToggle">
-    <i class="fas fa-bars"></i>
-  </button>
-
   <div class="dashboard-container">
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <div class="logo">
-          <i class="fas fa-tree"></i>
-          <span> News Hub</span>
-        </div>
-        <div class="subtitle">Admin Dashboard</div>
-      </div>
-
-      <nav class="nav">
-        <a href="dashboard.php" class="nav-item active">
-          <i class="fas fa-tachometer-alt"></i>
-          <span>Dashboard</span>
-        </a>
-        <a href="manage-news.php" class="nav-item">
-          <i class="fas fa-newspaper"></i>
-          <span>Manage News</span>
-        </a>
-        <a href="manage-users.php" class="nav-item">
-          <i class="fas fa-users"></i>
-          <span>Manage Users</span>
-        </a>
-        <a href="approve_authors.php" class="nav-item">
-          <i class="fas fa-user-check"></i>
-          <span>Author Applications</span>
-          <?php if($pending_authors > 0): ?>
-          <span class="badge"><?= $pending_authors ?></span>
-          <?php endif; ?>
-        </a>
-        <a href="manage-authors.php" class="nav-item">
-          <i class="fas fa-pen-nib"></i>
-          <span>Manage Authors</span>
-        </a>
-        <a href="approve_news.php" class="nav-item">
-          <i class="fas fa-file-alt"></i>
-          <span>Author's News</span>
-        </a>
-        <a href="manage-comments.php" class="nav-item">
-          <i class="fas fa-comments"></i>
-          <span>Comments</span>
-        </a>
-        <a href="analytics.php" class="nav-item">
-          <i class="fas fa-chart-bar"></i>
-          <span>Analytics</span>
-        </a>
-        <a href="manage-bookmarks.php" class="nav-item">
-          <i class="fas fa-bookmark"></i>
-          <span>Bookmarks</span>
-        </a>
-      </nav>
-
-      <button class="logout-btn" onclick="openLogoutModal()">
-    <i class="fas fa-sign-out-alt"></i>
-    <span>Logout</span>
-</button>
-    </aside>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
     <!-- Main Content -->
     <main class="main-content">
@@ -1312,14 +1259,14 @@ for ($i = 5; $i >= 0; $i--) {
             <i class="fas fa-eye"></i>
             <div class="stat-mini-content">
               <h4>News Views</h4>
-              <div class="number"><?= number_format($total_news * 150) ?></div>
+              <div class="number"><?= number_format($total_views) ?></div>
             </div>
           </div>
           <div class="stat-mini">
-            <i class="fas fa-share-alt"></i>
+            <i class="fas fa-check-circle"></i>
             <div class="stat-mini-content">
-              <h4>Shares</h4>
-              <div class="number"><?= number_format($total_news * 45) ?></div>
+              <h4>Published News</h4>
+              <div class="number"><?= number_format($total_published_news) ?></div>
             </div>
           </div>
         </div>
@@ -1432,27 +1379,11 @@ document.querySelector('.logout-modal-content').addEventListener('click', functi
     e.stopPropagation();
 });
 
-// Also update menu toggle to close logout modal
-document.getElementById('menuToggle').addEventListener('click', function() {
-    const logoutModal = document.getElementById('logoutModal');
-    if (logoutModal.classList.contains('active')) {
-        closeLogoutModal();
-    }
-});
-
-// Add click event to all sidebar nav items (except logout) to close modal
-document.querySelectorAll('.nav-item:not(.logout-btn)').forEach(item => {
+// Add click event to sidebar nav items (except logout) to close modal
+document.querySelectorAll('.nh-admin-link:not(.nh-admin-logout-btn)').forEach(item => {
     item.addEventListener('click', function() {
-        if (window.innerWidth <= 992) {
-            const sidebar = document.getElementById('sidebar');
-            if (sidebar && sidebar.classList.contains('active')) {
-                sidebar.classList.remove('active');
-            }
-        }
-        
-        // Close logout modal if open
         const logoutModal = document.getElementById('logoutModal');
-        if (logoutModal.classList.contains('active')) {
+        if (logoutModal && logoutModal.classList.contains('active')) {
             closeLogoutModal();
         }
     });
@@ -1468,28 +1399,24 @@ window.addEventListener('resize', function() {
     }
 });
 
-    // Toggle mobile menu
-    document.getElementById('menuToggle').addEventListener('click', function() {
-      document.getElementById('sidebar').classList.toggle('active');
-    });
-
     // Auto-refresh pending count
     setInterval(function() {
-      fetch('get_pending_count.php')
+      fetch('dashboard.php?ajax=pending_count')
         .then(response => response.json())
         .then(data => {
-          const badge = document.querySelector('.nav-item[href="approve_authors.php"] .badge');
-          if(data.pending > 0) {
-            if(badge) {
+          const link = document.querySelector('#nhAdminSidebar a[href="approve-authors.php"]');
+          if (!link) return;
+          const badge = link.querySelector('.nh-admin-badge');
+          if (data.pending > 0) {
+            if (badge) {
               badge.textContent = data.pending;
             } else {
-              const link = document.querySelector('.nav-item[href="approve_authors.php"]');
               const newBadge = document.createElement('span');
-              newBadge.className = 'badge';
+              newBadge.className = 'nh-admin-badge';
               newBadge.textContent = data.pending;
               link.appendChild(newBadge);
             }
-          } else if(badge) {
+          } else if (badge) {
             badge.remove();
           }
         })

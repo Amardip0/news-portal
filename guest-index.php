@@ -1,5 +1,5 @@
 <?php
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 
 // Initialize all variables first
 $selected_category = isset($_GET['cat']) ? $_GET['cat'] : '';
@@ -90,25 +90,24 @@ if ($is_ajax) {
     $news_data = [];
     if ($news_res) {
         while ($news = $news_res->fetch_assoc()) {
-            $img = $news['image'] ? '/' . ltrim($news['image'], '/') : '';
+            $img = !empty($news['image']) ? resolve_media_url($news['image']) : '';
             $news_data[] = [
-                'id' => $news['id'],
-                'title' => htmlspecialchars($news['title']),
-                'content' => htmlspecialchars(substr($news['content'], 0, 100)) . '...',
+                'id'       => (int)$news['id'],
+                'title'    => $news['title'],
+                'content'  => substr(strip_tags($news['content']), 0, 100) . '...',
                 'category' => strtoupper($news['category']),
-                'date' => date('M d, Y', strtotime($news['created_at'])),
-                'image' => $img
+                'date'     => date('M d, Y', strtotime($news['created_at'])),
+                'image'    => $img,
             ];
         }
     }
 
-    echo json_encode([
-        'news' => $news_data,
-        'count' => count($news_data),
-        'total_news' => $total_news,
-        'today_news' => $today_news
+    json_response([
+        'news'       => $news_data,
+        'count'      => count($news_data),
+        'total_news' => (int)$total_news,
+        'today_news' => (int)$today_news,
     ]);
-    exit;
 }
 ?>
 
@@ -1067,10 +1066,10 @@ if ($is_ajax) {
 -->
         <!-- Login Buttons -->
         <div class="auth-buttons">
-            <button class="btn-login" onclick="window.location.href='login.php'">
+            <button class="btn-login" onclick="window.location.href='user/login.php'">
                 <i class="fas fa-sign-in-alt"></i> Login
             </button>
-            <button class="btn-register" onclick="window.location.href='register.php'">
+            <button class="btn-register" onclick="window.location.href='user/register.php'">
                 <i class="fas fa-user-plus"></i> Register
             </button>
         </div>
@@ -1234,10 +1233,10 @@ if ($is_ajax) {
                 of our Forest Green themed news platform.
             </p>
             <div class="login-prompt-buttons">
-                <button class="btn-login" onclick="window.location.href='login.php'" style="width: auto; padding: 15px 40px; font-size: 16px;">
+                <button class="btn-login" onclick="window.location.href='user/login.php'" style="width: auto; padding: 15px 40px; font-size: 16px;">
                     <i class="fas fa-sign-in-alt"></i> Login Now
                 </button>
-                <button class="btn-register" onclick="window.location.href='register.php'" style="width: auto; padding: 15px 40px; font-size: 16px;">
+                <button class="btn-register" onclick="window.location.href='user/register.php'" style="width: auto; padding: 15px 40px; font-size: 16px;">
                     <i class="fas fa-user-plus"></i> Create Account
                 </button>
             </div>
@@ -1268,8 +1267,8 @@ if ($is_ajax) {
                     <div class="footer-section">
                         <h4>Account</h4>
                         <ul>
-                            <li><a href="login.php">Login</a></li>
-                            <li><a href="register.php">Register</a></li>
+                            <li><a href="user/login.php">Login</a></li>
+                            <li><a href="user/register.php">Register</a></li>
                             <li><a href="#">Profile</a></li>
                             <li><a href="#">Settings</a></li>
                         </ul>
@@ -1400,6 +1399,12 @@ if ($is_ajax) {
                 });
         }
 
+        function escapeGuestHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str == null ? '' : String(str);
+            return div.innerHTML;
+        }
+
         function updateSearchResults(data, query) {
             const searchResults = document.getElementById('searchResults');
 
@@ -1407,7 +1412,7 @@ if ($is_ajax) {
                 searchResults.innerHTML = `
                     <div class="no-results">
                         <i class="fas fa-search"></i>
-                        <p>No results found for "${query}"</p>
+                        <p>No results found for "${escapeGuestHtml(query)}"</p>
                     </div>
                 `;
                 return;
@@ -1416,9 +1421,9 @@ if ($is_ajax) {
             let html = '';
             data.news.forEach(item => {
                 html += `
-                    <div class="search-result-item" onclick="selectSearchResult('${item.id}', '${item.title.replace(/'/g, "\\'")}')">
-                        <span class="search-result-category">${item.category}</span>
-                        <span class="search-result-title">${item.title}</span>
+                    <div class="search-result-item" onclick="selectSearchResult(${Number(item.id)})">
+                        <span class="search-result-category">${escapeGuestHtml(item.category)}</span>
+                        <span class="search-result-title">${escapeGuestHtml(item.title)}</span>
                     </div>
                 `;
             });
@@ -1426,8 +1431,8 @@ if ($is_ajax) {
             searchResults.innerHTML = html;
         }
 
-        function selectSearchResult(id, title) {
-            window.location.href = `view-news.php?id=${id}`;
+        function selectSearchResult(id) {
+            window.location.href = `view-news.php?id=${encodeURIComponent(id)}`;
         }
 
         function loadNews(searchQuery = '', category = '') {
@@ -1472,7 +1477,7 @@ if ($is_ajax) {
                         </div>
                         <h3 class="empty-state-title">Error loading news</h3>
                         <p class="empty-state-text">Please try again later.</p>
-                        <button onclick="loadNews('${searchQuery}', '${category}')" class="read-more" style="margin: 0 auto;">
+                        <button onclick="loadNews('', '')" class="read-more" style="margin: 0 auto;">
                             <i class="fas fa-redo"></i>
                             Retry
                         </button>
@@ -1492,9 +1497,9 @@ if ($is_ajax) {
             if (data.news.length === 0) {
                 let message = '';
                 if (searchQuery) {
-                    message = `No results found for "${searchQuery}"`;
+                    message = `No results found for "${escapeGuestHtml(searchQuery)}"`;
                 } else if (category) {
-                    message = `No articles found in ${category} category`;
+                    message = `No articles found in ${escapeGuestHtml(category)} category`;
                 } else {
                     message = 'No news articles available at the moment';
                 }
@@ -1516,26 +1521,26 @@ if ($is_ajax) {
             }
 
             let html = '';
-            data.news.forEach((item, index) => {
-                const imageUrl = item.image ? item.image : '';
+            data.news.forEach((item) => {
+                const imageUrl = item.image ? escapeGuestHtml(item.image) : '';
                 html += `
                     <div class="article-card">
                         <div class="article-image">
-                            ${imageUrl ? `<img src="${imageUrl}" alt="${item.title}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\"><rect width=\"400\" height=\"200\" fill=\"%23e8f5e9\"/><text x=\"50%\" y=\"50%\" font-family=\"Arial\" font-size=\"18\" fill=\"%2371b280\" text-anchor=\"middle\" dy=\".3em\">${item.title.substring(0, 30)}</text></svg>'">` : '<div style="width: 100%; height: 100%; background: linear-gradient(135deg, #e8f5e9 0%, #f0f7f1 100%); display: flex; align-items: center; justify-content: center;"><span style="color: #71b280; font-size: 16px; font-weight: bold;">No Image Available</span></div>'}
-                            <div class="article-category">${item.category}</div>
+                            ${imageUrl ? `<img src="${imageUrl}" alt="${escapeGuestHtml(item.title)}" onerror="this.style.display='none';">` : '<div style="width: 100%; height: 100%; background: linear-gradient(135deg, #e8f5e9 0%, #f0f7f1 100%); display: flex; align-items: center; justify-content: center;"><span style="color: #71b280; font-size: 16px; font-weight: bold;">No Image Available</span></div>'}
+                            <div class="article-category">${escapeGuestHtml(item.category)}</div>
                         </div>
                         
                         <div class="article-content">
                             <div class="article-date">
                                 <i class="far fa-calendar"></i>
-                                ${item.date}
+                                ${escapeGuestHtml(item.date)}
                             </div>
                             
-                            <h3 class="article-title">${item.title}</h3>
+                            <h3 class="article-title">${escapeGuestHtml(item.title)}</h3>
                             
-                            <p class="article-excerpt">${item.content}</p>
+                            <p class="article-excerpt">${escapeGuestHtml(item.content)}</p>
                             
-                            <a href="view-news.php?id=${item.id}" class="read-more">
+                            <a href="view-news.php?id=${encodeURIComponent(item.id)}" class="read-more">
                                 Read More
                                 <i class="fas fa-arrow-right"></i>
                             </a>

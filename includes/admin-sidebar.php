@@ -1,0 +1,627 @@
+<?php
+/**
+ * Unified Forest Green Admin Sidebar Component
+ * Included by all authenticated admin/*.php pages.
+ */
+if (!isset($conn) && file_exists(__DIR__ . '/../config/database.php')) {
+    require_once __DIR__ . '/../config/database.php';
+}
+
+$nh_admin_page = basename($_SERVER['PHP_SELF'] ?? '');
+$nh_admin_name = (string)($_SESSION['admin_name'] ?? 'Administrator');
+$nh_admin_role = (string)($_SESSION['admin_role'] ?? 'admin');
+$nh_admin_email = (string)($_SESSION['admin_email'] ?? '');
+$nh_is_super = ($nh_admin_role === 'superadmin' || $nh_admin_email === 'superadmin@email.com');
+
+$nh_pending_news = 0;
+$nh_pending_authors = 0;
+if (isset($conn) && $conn instanceof mysqli) {
+    $resPn = @$conn->query("SELECT COUNT(*) AS cnt FROM news WHERE status = 'pending'");
+    if ($resPn && ($r = $resPn->fetch_assoc())) {
+        $nh_pending_news = (int)$r['cnt'];
+    }
+    $resPa = @$conn->query("SELECT COUNT(*) AS cnt FROM authors WHERE author_status = 'pending'");
+    if ($resPa && ($r = $resPa->fetch_assoc())) {
+        $nh_pending_authors = (int)$r['cnt'];
+    }
+}
+?>
+<!-- Mobile Menu Trigger -->
+<button type="button" class="nh-admin-mobile-btn" id="nhAdminMenuToggle" aria-label="Toggle Admin Navigation">
+    <i class="fas fa-bars"></i>
+</button>
+
+<!-- Mobile Backdrop -->
+<div class="nh-admin-overlay" id="nhAdminOverlay"></div>
+
+<!-- Redesigned Forest Green Admin Sidebar -->
+<aside class="nh-admin-sidebar" id="nhAdminSidebar">
+    <div class="nh-admin-brand">
+        <a href="dashboard.php" class="nh-admin-brand-link">
+            <div class="nh-admin-logo-badge">
+                <i class="fas fa-leaf"></i>
+            </div>
+            <div class="nh-admin-brand-text">
+                <span class="nh-admin-title">NewsHub</span>
+                <span class="nh-admin-subtitle">Admin Console</span>
+            </div>
+        </a>
+        <button type="button" class="nh-admin-close-btn" id="nhAdminMenuClose" aria-label="Close Sidebar">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+
+    <div class="nh-admin-profile-chip">
+        <div class="nh-admin-avatar">
+            <?= e(strtoupper(substr($nh_admin_name, 0, 1))) ?>
+        </div>
+        <div class="nh-admin-profile-meta">
+            <div class="nh-admin-profile-name"><?= e($nh_admin_name) ?></div>
+            <div class="nh-admin-profile-role">
+                <span class="nh-status-dot"></span>
+                <?= e(ucfirst($nh_admin_role)) ?>
+            </div>
+        </div>
+    </div>
+
+    <nav class="nh-admin-nav" aria-label="Admin Navigation">
+        <div class="nh-nav-group-label">Overview</div>
+        <a href="dashboard.php" class="nh-nav-link <?= $nh_admin_page === 'dashboard.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-th-large"></i></span>
+            <span class="nh-nav-text">Dashboard</span>
+        </a>
+        <a href="analytics.php" class="nh-nav-link <?= $nh_admin_page === 'analytics.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-chart-line"></i></span>
+            <span class="nh-nav-text">Analytics</span>
+        </a>
+
+        <div class="nh-nav-group-label">Editorial & News</div>
+        <a href="add-news.php" class="nh-nav-link <?= $nh_admin_page === 'add-news.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-plus-circle"></i></span>
+            <span class="nh-nav-text">Add Article</span>
+        </a>
+        <a href="manage-news.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-news.php', 'view-news.php'], true) ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-newspaper"></i></span>
+            <span class="nh-nav-text">Manage News</span>
+        </a>
+        <a href="approve-news.php" class="nh-nav-link nav-item <?= $nh_admin_page === 'approve-news.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-check-double"></i></span>
+            <span class="nh-nav-text">Approve News</span>
+            <?php if ($nh_pending_news > 0): ?>
+                <span class="nh-nav-badge badge"><?= $nh_pending_news ?></span>
+            <?php endif; ?>
+        </a>
+
+        <div class="nh-nav-group-label">Community & Access</div>
+        <a href="manage-authors.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-authors.php', 'author-details.php'], true) ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-pen-nib"></i></span>
+            <span class="nh-nav-text">Manage Authors</span>
+        </a>
+        <a href="approve-authors.php" class="nh-nav-link nav-item <?= $nh_admin_page === 'approve-authors.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-user-check"></i></span>
+            <span class="nh-nav-text">Approve Authors</span>
+            <?php if ($nh_pending_authors > 0): ?>
+                <span class="nh-nav-badge badge"><?= $nh_pending_authors ?></span>
+            <?php endif; ?>
+        </a>
+        <a href="manage-users.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-users.php', 'user-details.php'], true) ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-users-cog"></i></span>
+            <span class="nh-nav-text">Users & Admins</span>
+        </a>
+
+        <div class="nh-nav-group-label">Engagement</div>
+        <a href="manage-comments.php" class="nh-nav-link <?= $nh_admin_page === 'manage-comments.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-comments"></i></span>
+            <span class="nh-nav-text">Comments</span>
+        </a>
+        <a href="manage-bookmarks.php" class="nh-nav-link <?= $nh_admin_page === 'manage-bookmarks.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-bookmark"></i></span>
+            <span class="nh-nav-text">Bookmarks</span>
+        </a>
+
+        <div class="nh-nav-group-label">System</div>
+        <a href="admin-profile.php" class="nh-nav-link <?= $nh_admin_page === 'admin-profile.php' ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-id-badge"></i></span>
+            <span class="nh-nav-text">Admin Profile</span>
+        </a>
+        <?php if ($nh_is_super): ?>
+        <a href="../database/schema-viewer.php" class="nh-nav-link">
+            <span class="nh-nav-icon"><i class="fas fa-database"></i></span>
+            <span class="nh-nav-text">Schema Viewer</span>
+        </a>
+        <a href="../database/erd.php" class="nh-nav-link">
+            <span class="nh-nav-icon"><i class="fas fa-project-diagram"></i></span>
+            <span class="nh-nav-text">ER Diagram</span>
+        </a>
+        <?php endif; ?>
+        <a href="../index.php" target="_blank" class="nh-nav-link">
+            <span class="nh-nav-icon"><i class="fas fa-external-link-alt"></i></span>
+            <span class="nh-nav-text">View Live Site</span>
+        </a>
+    </nav>
+
+    <div class="nh-admin-footer">
+        <button type="button" class="nh-admin-logout-btn" onclick="nhOpenAdminLogout()">
+            <i class="fas fa-sign-out-alt"></i>
+            <span>Logout</span>
+        </button>
+    </div>
+</aside>
+
+<!-- Admin Logout Modal -->
+<div id="nhAdminLogoutModal" class="nh-admin-modal" aria-hidden="true">
+    <div class="nh-admin-modal-card">
+        <div class="nh-admin-modal-icon">
+            <i class="fas fa-sign-out-alt"></i>
+        </div>
+        <h3>Confirm Logout</h3>
+        <p>Are you sure you want to leave the NewsHub Admin Console?</p>
+        <div class="nh-admin-modal-actions">
+            <button type="button" class="nh-btn-cancel" onclick="nhCloseAdminLogout()">Cancel</button>
+            <a href="logout.php" class="nh-btn-confirm">Logout</a>
+        </div>
+    </div>
+</div>
+
+<style>
+    :root {
+        --nh-forest-deep: #0a2f3a;
+        --nh-forest-primary: #134E5E;
+        --nh-forest-leaf: #71B280;
+        --nh-forest-mint: #9CCB86;
+        --nh-forest-bg: #F0F7F1;
+        --nh-admin-sidebar-w: 270px;
+    }
+
+    body {
+        background-color: var(--nh-forest-bg) !important;
+    }
+
+    .main-content,
+    main.main-content,
+    .admin-content {
+        margin-left: var(--nh-admin-sidebar-w) !important;
+        flex: 1;
+        min-width: 0;
+        transition: margin-left 0.3s ease;
+    }
+
+    .fixed-admin-nav {
+        left: var(--nh-admin-sidebar-w) !important;
+    }
+
+    .nh-admin-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: var(--nh-admin-sidebar-w);
+        background: linear-gradient(180deg, #0a2f3a 0%, #134E5E 58%, #165b69 100%);
+        color: #ffffff;
+        display: flex;
+        flex-direction: column;
+        z-index: 1050;
+        box-shadow: 6px 0 28px rgba(10, 47, 58, 0.22);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .nh-admin-brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 18px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .nh-admin-brand-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: #ffffff;
+    }
+
+    .nh-admin-logo-badge {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #71B280, #9CCB86);
+        color: #0a2f3a;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        box-shadow: 0 6px 16px rgba(113, 178, 128, 0.35);
+    }
+
+    .nh-admin-brand-text {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.15;
+    }
+
+    .nh-admin-title {
+        font-size: 1.15rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+    }
+
+    .nh-admin-subtitle {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #9CCB86;
+        font-weight: 600;
+        margin-top: 2px;
+    }
+
+    .nh-admin-close-btn {
+        display: none;
+        background: rgba(255, 255, 255, 0.12);
+        border: none;
+        color: #ffffff;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        cursor: pointer;
+    }
+
+    .nh-admin-profile-chip {
+        margin: 14px 14px 6px;
+        padding: 11px 12px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(156, 203, 134, 0.22);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .nh-admin-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #71B280, #9CCB86);
+        color: #0a2f3a;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .nh-admin-profile-meta {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .nh-admin-profile-name {
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #ffffff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .nh-admin-profile-role {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.75rem;
+        color: #b7e4c7;
+    }
+
+    .nh-status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #9CCB86;
+        box-shadow: 0 0 8px #9CCB86;
+    }
+
+    .nh-admin-nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px 12px 16px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(156, 203, 134, 0.35) transparent;
+    }
+
+    .nh-admin-nav::-webkit-scrollbar {
+        width: 5px;
+    }
+
+    .nh-admin-nav::-webkit-scrollbar-thumb {
+        background: rgba(156, 203, 134, 0.35);
+        border-radius: 10px;
+    }
+
+    .nh-nav-group-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: rgba(255, 255, 255, 0.5);
+        padding: 12px 12px 6px;
+    }
+
+    .nh-nav-link {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 10px 12px;
+        margin-bottom: 3px;
+        border-radius: 10px;
+        color: rgba(255, 255, 255, 0.85) !important;
+        text-decoration: none !important;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        border-left: 3px solid transparent;
+    }
+
+    .nh-nav-link:hover {
+        background: rgba(255, 255, 255, 0.11);
+        color: #ffffff !important;
+        transform: translateX(3px);
+    }
+
+    .nh-nav-link.active {
+        background: linear-gradient(90deg, rgba(113, 178, 128, 0.28) 0%, rgba(156, 203, 134, 0.14) 100%);
+        color: #ffffff !important;
+        font-weight: 600;
+        border-left-color: #9CCB86;
+        box-shadow: inset 0 0 0 1px rgba(156, 203, 134, 0.25);
+    }
+
+    .nh-nav-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        color: #9CCB86;
+        flex-shrink: 0;
+    }
+
+    .nh-nav-link.active .nh-nav-icon {
+        background: #9CCB86;
+        color: #0a2f3a;
+    }
+
+    .nh-nav-text {
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .nh-nav-badge {
+        background: #9CCB86;
+        color: #0a2f3a;
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+    }
+
+    .nh-admin-footer {
+        padding: 12px 14px 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(10, 47, 58, 0.45);
+    }
+
+    .nh-admin-logout-btn {
+        width: 100%;
+        padding: 10px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.09);
+        color: #ffffff;
+        font-weight: 600;
+        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .nh-admin-logout-btn:hover {
+        background: #dc3545;
+        border-color: #dc3545;
+    }
+
+    .nh-admin-mobile-btn {
+        display: none;
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        z-index: 1060;
+        width: 44px;
+        height: 44px;
+        border-radius: 11px;
+        border: none;
+        background: linear-gradient(135deg, #134E5E, #71B280);
+        color: #ffffff;
+        font-size: 1.1rem;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(19, 78, 94, 0.32);
+    }
+
+    .nh-admin-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 47, 58, 0.55);
+        backdrop-filter: blur(3px);
+        z-index: 1040;
+    }
+
+    .nh-admin-overlay.open {
+        display: block;
+    }
+
+    .nh-admin-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 47, 58, 0.65);
+        backdrop-filter: blur(4px);
+        z-index: 2000;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+
+    .nh-admin-modal.open {
+        display: flex;
+    }
+
+    .nh-admin-modal-card {
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 28px;
+        width: 100%;
+        max-width: 390px;
+        text-align: center;
+        box-shadow: 0 24px 50px rgba(0, 0, 0, 0.25);
+        border-top: 4px solid #71B280;
+    }
+
+    .nh-admin-modal-icon {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: #F0F7F1;
+        color: #134E5E;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+    }
+
+    .nh-admin-modal-card h3 {
+        color: #134E5E;
+        font-size: 1.35rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+
+    .nh-admin-modal-card p {
+        color: #5D737E;
+        font-size: 0.94rem;
+        margin-bottom: 22px;
+    }
+
+    .nh-admin-modal-actions {
+        display: flex;
+        gap: 12px;
+    }
+
+    .nh-btn-cancel,
+    .nh-btn-confirm {
+        flex: 1;
+        padding: 11px 16px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 0.92rem;
+        text-decoration: none;
+        text-align: center;
+        cursor: pointer;
+    }
+
+    .nh-btn-cancel {
+        background: #F0F7F1;
+        color: #134E5E;
+        border: 1px solid #cce3d0;
+    }
+
+    .nh-btn-confirm {
+        background: linear-gradient(135deg, #134E5E, #71B280);
+        color: #ffffff;
+        border: none;
+    }
+
+    @media (max-width: 992px) {
+        .main-content,
+        main.main-content,
+        .admin-content {
+            margin-left: 0 !important;
+            padding-top: 72px !important;
+        }
+        .fixed-admin-nav {
+            left: 0 !important;
+            padding-left: 66px !important;
+        }
+        .nh-admin-sidebar {
+            transform: translateX(-100%);
+        }
+        .nh-admin-sidebar.open {
+            transform: translateX(0);
+        }
+        .nh-admin-mobile-btn,
+        .nh-admin-close-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const sidebar = document.getElementById('nhAdminSidebar');
+        const toggleBtn = document.getElementById('nhAdminMenuToggle');
+        const closeBtn = document.getElementById('nhAdminMenuClose');
+        const overlay = document.getElementById('nhAdminOverlay');
+
+        function openSidebar() {
+            if (!sidebar) return;
+            sidebar.classList.add('open');
+            if (overlay) overlay.classList.add('open');
+        }
+        function closeSidebar() {
+            if (!sidebar) return;
+            sidebar.classList.remove('open');
+            if (overlay) overlay.classList.remove('open');
+        }
+
+        if (toggleBtn) toggleBtn.addEventListener('click', function() {
+            sidebar.classList.contains('open') ? closeSidebar() : openSidebar();
+        });
+        if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
+        if (overlay) overlay.addEventListener('click', closeSidebar);
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeSidebar();
+                nhCloseAdminLogout();
+            }
+        });
+    });
+
+    function nhOpenAdminLogout() {
+        const modal = document.getElementById('nhAdminLogoutModal');
+        if (modal) {
+            modal.classList.add('open');
+            modal.setAttribute('aria-hidden', 'false');
+        }
+    }
+
+    function nhCloseAdminLogout() {
+        const modal = document.getElementById('nhAdminLogoutModal');
+        if (modal) {
+            modal.classList.remove('open');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+    }
+</script>

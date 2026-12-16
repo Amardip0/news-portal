@@ -1,9 +1,9 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 
 if (!isset($_SESSION['user_id'])) {
-  header("Location: login.php");
+  header("Location: user/login.php");
   exit;
 }
 
@@ -254,8 +254,8 @@ $categories = [
           <div class="hidden md:flex space-x-4">
             <a href="index.php" class="hover:opacity-80 transition">Home</a>
             <a href="trending.php" class="font-bold border-b-2 border-white">Trending</a>
-            <a href="bookmarks.php" class="hover:opacity-80 transition">Bookmarks</a>
-            <a href="profile.php" class="hover:opacity-80 transition">Profile</a>
+            <a href="user/bookmarks.php" class="hover:opacity-80 transition">Bookmarks</a>
+            <a href="user/profile.php" class="hover:opacity-80 transition">Profile</a>
           </div>
         </div>
 
@@ -328,7 +328,7 @@ $categories = [
           'bg-yellow-100 text-yellow-800',
           'bg-green-100 text-green-800',
           'bg-blue-100 text-blue-800',
-          'bg-purple-100 text-purple-800'
+          'bg-[#e8f5e9] text-[#134E5E]'
         ];
         $i = 0;
         while ($category = $category_result->fetch_assoc()):
@@ -379,15 +379,9 @@ $categories = [
           else $heat_class = 'heat-low';
 
           // Process image path
-          $image_path = $news['image'];
-          if (!empty($image_path)) {
-            if (strpos($image_path, '/') !== 0) {
-              $image_path = '/' . $image_path;
-            }
-            $image_path = preg_replace('#/+#', '/', $image_path);
-          }
+          $image_path = !empty($news['image']) ? resolve_media_url($news['image']) : '';
         ?>
-          <div class="bg-white rounded-2xl overflow-hidden card-shadow hover-lift <?= $heat_class ?>">
+          <div class="relative bg-white rounded-2xl overflow-hidden card-shadow hover-lift <?= $heat_class ?>">
             <!-- Ranking Badge -->
             <div class="absolute top-4 left-4 z-10">
               <div class="<?= $trending_class ?> text-white w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg shadow-lg">
@@ -514,10 +508,10 @@ $categories = [
             </div>
           </div>
 
-          <div class="bg-[#F0F9FF] p-6 rounded-xl">
+          <div class="bg-[#F0F7F1] border border-[#cce3d0] p-6 rounded-xl">
             <div class="flex items-center justify-between mb-4">
-              <h3 class="font-bold text-lg text-[#1E40AF]">Top Categories</h3>
-              <i class="fas fa-tags text-2xl text-blue-500"></i>
+              <h3 class="font-bold text-lg text-[#134E5E]">Top Categories</h3>
+              <i class="fas fa-tags text-2xl text-[#71B280]"></i>
             </div>
             <div class="space-y-2">
               <?php
@@ -548,7 +542,7 @@ $categories = [
         <a href="index.php" class="bg-white text-[#134E5E] px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 transition">
           <i class="fas fa-compass mr-2"></i> Explore More News
         </a>
-        <a href="bookmarks.php" class="bg-transparent border-2 border-white px-6 py-3 rounded-lg font-semibold hover:bg-white/10 transition">
+        <a href="user/bookmarks.php" class="bg-transparent border-2 border-white px-6 py-3 rounded-lg font-semibold hover:bg-white/10 transition">
           <i class="fas fa-bookmark mr-2"></i> View Your Bookmarks
         </a>
       </div>
@@ -571,8 +565,8 @@ $categories = [
                     <ul class="space-y-2 text-sm">
                         <li><a href="index.php" class="hover:text-[#71B280] transition">Home</a></li>
                         <li><a href="trending.php" class="hover:text-[#71B280] transition">Trending</a></li>
-                        <li><a href="bookmarks.php" class="hover:text-[#71B280] transition">Bookmarks</a></li>
-                        <li><a href="profile.php" class="hover:text-[#71B280] transition">Profile</a></li>
+                        <li><a href="user/bookmarks.php" class="hover:text-[#71B280] transition">Bookmarks</a></li>
+                        <li><a href="user/profile.php" class="hover:text-[#71B280] transition">Profile</a></li>
                     </ul>
                 </div>
                 <div>
@@ -602,8 +596,10 @@ $categories = [
         </div>
     </footer>-->
 
-  <!-- Include your footer.php -->
-  <?php include 'footer.php'; ?>
+  <!-- Include shared footer -->
+  <?php include __DIR__ . '/includes/footer.php'; ?>
+  <script src="https://unpkg.com/feather-icons"></script>
+  <script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
 
   <script>
     // Add hover effects to cards

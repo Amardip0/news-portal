@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -507,17 +507,17 @@ require 'admin/config.php';
             </div>
         </div>
     </div>
-    <?php include 'footer.php'; ?>
+    <?php include __DIR__ . '/includes/footer.php'; ?>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
 
     <!-- Print Button -->
     <div class="print-button">
-        <button onclick="window.print()" class="print-btn">
+        <button type="button" class="print-btn">
             <i class="fas fa-print"></i>
             Print Policy
         </button>
     </div>
-
-    <!-- Include your footer.php -->
 
 
     <script>

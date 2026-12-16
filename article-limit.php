@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 
 $article_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
@@ -34,7 +34,7 @@ if ($article_id > 0) {
         }
         
         body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #134E5E 0%, #71B280 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
@@ -49,41 +49,42 @@ if ($article_id > 0) {
             max-width: 500px;
             width: 100%;
             text-align: center;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            box-shadow: 0 20px 40px rgba(10, 47, 58, 0.2);
+            border-top: 5px solid #9CCB86;
         }
         
         .limit-icon {
             font-size: 64px;
-            color: #ff6b6b;
+            color: #134E5E;
             margin-bottom: 20px;
         }
         
         .limit-title {
             font-size: 28px;
-            color: #333;
+            color: #134E5E;
             margin-bottom: 15px;
             font-weight: 700;
         }
         
         .limit-message {
-            color: #666;
+            color: #5D737E;
             line-height: 1.6;
             margin-bottom: 30px;
             font-size: 16px;
         }
         
         .article-title {
-            background: #f8f9fa;
+            background: #F0F7F1;
             padding: 15px;
             border-radius: 10px;
             margin-bottom: 25px;
-            border-left: 4px solid #667eea;
+            border-left: 4px solid #71B280;
             text-align: left;
         }
         
         .article-title span {
             font-weight: 600;
-            color: #333;
+            color: #134E5E;
         }
         
         .buttons-container {
@@ -107,33 +108,33 @@ if ($article_id > 0) {
         }
         
         .btn-login {
-            background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+            background: linear-gradient(135deg, #134E5E 0%, #2E8B57 100%);
             color: white;
         }
         
         .btn-login:hover {
             transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(16, 185, 129, 0.3);
+            box-shadow: 0 10px 20px rgba(19, 78, 94, 0.25);
         }
         
         .btn-register {
-            background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
-            color: white;
+            background: linear-gradient(135deg, #71B280 0%, #9CCB86 100%);
+            color: #0a2f3a;
         }
         
         .btn-register:hover {
             transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(139, 92, 246, 0.3);
+            box-shadow: 0 10px 20px rgba(113, 178, 128, 0.35);
         }
         
         .btn-guest {
-            background: #f1f5f9;
-            color: #475569;
-            border: 1px solid #cbd5e1;
+            background: #F0F7F1;
+            color: #134E5E;
+            border: 1px solid #cce3d0;
         }
         
         .btn-guest:hover {
-            background: #e2e8f0;
+            background: #e1efe3;
         }
         
         .viewed-count {
@@ -204,11 +205,11 @@ if ($article_id > 0) {
         </p>
         
         <div class="buttons-container">
-            <a href="login.php?redirect=view-news.php?id=<?= $article_id ?>" class="btn btn-login">
+            <a href="user/login.php?redirect=<?= urlencode('view-news.php?id=' . $article_id) ?>" class="btn btn-login">
                 <i class="fas fa-sign-in-alt"></i> Login to Continue
             </a>
             
-            <a href="register.php?redirect=view-news.php?id=<?= $article_id ?>" class="btn btn-register">
+            <a href="user/register.php?redirect=<?= urlencode('view-news.php?id=' . $article_id) ?>" class="btn btn-register">
                 <i class="fas fa-user-plus"></i> Create Free Account
             </a>
             

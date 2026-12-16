@@ -1,35 +1,67 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
-    exit;
-}
+$adminRow = require_admin_auth($conn, 'login.php', !empty($_POST['ajax']));
 
 $message = '';
 $error = '';
 
-// Handle Delete Comment
-if(isset($_GET['delete_comment'])) {
-    $id = (int)$_GET['delete_comment'];
-    $stmt = $conn->prepare("DELETE FROM comments WHERE id=?");
-    $stmt->bind_param("i", $id);
-    if($stmt->execute()) {
-        $_SESSION['message'] = "Comment deleted successfully!";
+// Handle AJAX approve/delete from admin/view-news.php
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['ajax'])) {
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
+    if (!verify_csrf($token)) {
+        json_response(['success' => false, 'message' => 'Invalid CSRF token'], 403);
+    }
+    $action = $_POST['action'] ?? '';
+    $comment_id = (int)($_POST['comment_id'] ?? 0);
+    if ($comment_id <= 0) {
+        json_response(['success' => false, 'message' => 'Invalid comment ID'], 400);
+    }
+    if ($action === 'approve') {
+        if (column_exists($conn, 'comments', 'status')) {
+            $stmt = $conn->prepare("UPDATE comments SET status = 'approved' WHERE id = ?");
+            $stmt->bind_param("i", $comment_id);
+            $ok = $stmt->execute();
+            $stmt->close();
+            json_response(['success' => $ok]);
+        }
+        json_response(['success' => true]);
+    } elseif ($action === 'delete') {
+        $stmt = $conn->prepare("DELETE FROM comments WHERE id = ?");
+        $stmt->bind_param("i", $comment_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+        json_response(['success' => $ok]);
+    }
+    json_response(['success' => false, 'message' => 'Unknown action'], 400);
+}
+
+// Handle Delete Comment (CSRF protected)
+if (isset($_GET['delete_comment'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $_SESSION['error'] = "Security check failed. Please refresh and try again.";
     } else {
-        $_SESSION['error'] = "Error deleting comment: " . $conn->error;
+        $id = (int)$_GET['delete_comment'];
+        $stmt = $conn->prepare("DELETE FROM comments WHERE id=?");
+        $stmt->bind_param("i", $id);
+        if ($stmt->execute()) {
+            $_SESSION['message'] = "Comment deleted successfully!";
+        } else {
+            $_SESSION['error'] = "Error deleting comment: " . $conn->error;
+        }
+        $stmt->close();
     }
     header("Location: manage-comments.php");
     exit;
 }
 
-// Handle Export CSV
-if(isset($_GET['export'])) {
-    header("Content-Type: text/csv");
+// Handle Export CSV (with CSV formula injection guard)
+if (isset($_GET['export'])) {
+    header("Content-Type: text/csv; charset=UTF-8");
     header("Content-Disposition: attachment; filename=comments_export_" . date('Y-m-d') . ".csv");
     $output = fopen("php://output", "w");
-    fputcsv($output, ['ID','User Name','User Email','News Title','Comment','Date']);
+    fputcsv($output, ['ID', 'User Name', 'User Email', 'News Title', 'Comment', 'Date']);
     $result = $conn->query("
         SELECT c.id, u.name, u.email, n.title, c.comment, c.created_at
         FROM comments c
@@ -37,25 +69,31 @@ if(isset($_GET['export'])) {
         JOIN news n ON c.news_id=n.id
         ORDER BY c.created_at DESC
     ");
-    while($row = $result->fetch_assoc()) fputcsv($output, $row);
+    while ($result && ($row = $result->fetch_assoc())) {
+        foreach ($row as $k => $v) {
+            if (is_string($v) && preg_match('/^[=+\-@]/', $v)) {
+                $row[$k] = "'" . $v;
+            }
+        }
+        fputcsv($output, $row);
+    }
     fclose($output);
     exit;
 }
 
 // Search Filter
-$search = $_GET['search'] ?? '';
+$search = trim($_GET['search'] ?? '');
 $search_sql = "";
 $params = [];
 $types = "";
 
-if($search) {
+if ($search !== '') {
     $search_sql = "WHERE c.comment LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR n.title LIKE ?";
     $like = "%$search%";
     $params = array_fill(0, 4, $like);
     $types = "ssss";
 }
 
-// Fetch Comments
 $query = "
     SELECT c.id, c.comment, u.name AS user_name, u.email AS user_email, n.title AS news_title, c.created_at
     FROM comments c
@@ -65,20 +103,21 @@ $query = "
     ORDER BY c.created_at DESC
 ";
 
-if($search) {
-    $stmt = $conn->prepare($query);
+$stmt = $conn->prepare($query);
+if ($search !== '') {
     $stmt->bind_param($types, ...$params);
-} else {
-    $stmt = $conn->prepare($query);
 }
 $stmt->execute();
 $comments_res = $stmt->get_result();
 
 // Get statistics
-$total_comments = $conn->query("SELECT COUNT(*) AS total FROM comments")->fetch_assoc()['total'];
-$today_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE DATE(created_at)=CURDATE()")->fetch_assoc()['total'];
-$total_users_commented = $conn->query("SELECT COUNT(DISTINCT user_id) AS total FROM comments")->fetch_assoc()['total'];
-$pending_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE status = 'pending'")->fetch_assoc()['pending'] ?? 0;
+$total_comments = (int)($conn->query("SELECT COUNT(*) AS total FROM comments")->fetch_assoc()['total'] ?? 0);
+$today_comments = (int)($conn->query("SELECT COUNT(*) AS total FROM comments WHERE DATE(created_at)=CURDATE()")->fetch_assoc()['total'] ?? 0);
+$total_users_commented = (int)($conn->query("SELECT COUNT(DISTINCT user_id) AS total FROM comments")->fetch_assoc()['total'] ?? 0);
+$pending_comments = 0;
+if (column_exists($conn, 'comments', 'status')) {
+    $pending_comments = (int)($conn->query("SELECT COUNT(*) AS total FROM comments WHERE status = 'pending'")->fetch_assoc()['total'] ?? 0);
+}
 ?>
 
 <!DOCTYPE html>
@@ -653,74 +692,7 @@ $pending_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE s
 </head>
 <body>
 
-<!-- Mobile Menu Button -->
-<button class="mobile-menu-btn" onclick="toggleSidebar()" style="display: none;">
-    <i class="fas fa-bars"></i>
-</button>
-
-<!-- Sidebar -->
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-leaf"></i> News Admin</h2>
-        <p>Comments Management</p>
-    </div>
-    
-    <nav class="sidebar-nav">
-        <a href="dashboard.php">
-            <i class="fas fa-tachometer-alt"></i>
-            <span>Dashboard</span>
-        </a>
-        
-        <a href="manage-news.php">
-            <i class="fas fa-newspaper"></i>
-            <span>Manage News</span>
-        </a>
-        
-        <a href="manage-authors.php">
-            <i class="fas fa-users"></i>
-            <span>Manage Authors</span>
-        </a>
-        
-        <a href="approve_authors.php">
-            <i class="fas fa-user-check"></i>
-            <span>Approve Authors</span>
-        </a>
-        
-        <a href="manage-comments.php" class="active">
-            <i class="fas fa-comments"></i>
-            <span>Manage Comments</span>
-        </a>
-        
-        <a href="manage-categories.php">
-            <i class="fas fa-tags"></i>
-            <span>Categories</span>
-        </a>
-        
-        <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-            <i class="fas fa-sign-out-alt"></i>
-            <span>Logout</span>
-        </a>
-    </nav>
-    
-    <div class="sidebar-stats">
-        <div class="stat-item">
-            <span>Total Comments:</span>
-            <span style="color: var(--light-green); font-weight: bold;"><?= $total_comments ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Today's:</span>
-            <span style="color: var(--success); font-weight: bold;"><?= $today_comments ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Unique Users:</span>
-            <span style="color: var(--info); font-weight: bold;"><?= $total_users_commented ?></span>
-        </div>
-    </div>
-    
-    <div class="sidebar-footer">
-        <p>© 2026 News Admin</p>
-    </div>
-</div>
+<?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
 <!-- Main Content -->
 <div class="main-content">
@@ -741,14 +713,14 @@ $pending_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE s
     <?php if(isset($_SESSION['message'])): ?>
         <div class="alert alert-success">
             <i class="fas fa-check-circle"></i>
-            <?= $_SESSION['message']; unset($_SESSION['message']); ?>
+            <?= e($_SESSION['message']); unset($_SESSION['message']); ?>
         </div>
     <?php endif; ?>
     
     <?php if(isset($_SESSION['error'])): ?>
         <div class="alert alert-error">
             <i class="fas fa-exclamation-circle"></i>
-            <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+            <?= e($_SESSION['error']); unset($_SESSION['error']); ?>
         </div>
     <?php endif; ?>
 
@@ -870,9 +842,9 @@ $pending_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE s
                             </td>
                             <td>
                                 <div class="action-buttons">
-                                    <a href="?delete_comment=<?= $comment['id'] ?>" 
+                                    <a href="?delete_comment=<?= (int)$comment['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                        class="btn-action btn-delete" 
-                                       onclick="return confirm('Are you sure you want to delete this comment?\n\nComment: <?= addslashes(substr($comment['comment'], 0, 50)) ?>...')">
+                                       onclick="return confirm('Are you sure you want to delete this comment?')">
                                         <i class="fas fa-trash"></i> Delete
                                     </a>
                                 </div>
@@ -902,23 +874,6 @@ $pending_comments = $conn->query("SELECT COUNT(*) AS total FROM comments WHERE s
 </div>
 
 <script>
-// Toggle sidebar on mobile
-function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    sidebar.classList.toggle('active');
-}
-
-// Check screen size for mobile menu
-function checkMobile() {
-    const mobileBtn = document.querySelector('.mobile-menu-btn');
-    if(window.innerWidth <= 768) {
-        mobileBtn.style.display = 'flex';
-    } else {
-        mobileBtn.style.display = 'none';
-        document.getElementById('sidebar').classList.remove('active');
-    }
-}
-
 // Auto-hide messages after 5 seconds
 setTimeout(function() {
     const alerts = document.querySelectorAll('.alert');
@@ -926,10 +881,6 @@ setTimeout(function() {
         alert.style.display = 'none';
     });
 }, 5000);
-
-// Initialize on load
-window.addEventListener('load', checkMobile);
-window.addEventListener('resize', checkMobile);
 </script>
 </body>
 </html>

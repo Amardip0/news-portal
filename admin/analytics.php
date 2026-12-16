@@ -1,12 +1,9 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
 // Admin authentication check
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+$adminRow = require_admin_auth($conn, 'login.php');
 
 // Get statistics for analytics
 $total_articles = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()['count'];
@@ -123,10 +120,10 @@ $category_stats = $conn->query("
         }
     </style>
 </head>
-<body class="bg-gray-50">
-    <?php include 'admin-header.php'; ?>
+<body class="bg-[#F0F7F1]">
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
     
-    <div class="ml-64 pt-16">
+    <div class="main-content">
         <div class="p-6">
             <!-- Page Header -->
             <div class="mb-8">
@@ -375,21 +372,25 @@ $category_stats = $conn->query("
 
     <script>
         // Prepare data for charts
+        <?php
+        $growth_dates = [];
+        $growth_counts = [];
+        while ($row = $growth_data->fetch_assoc()) {
+            $growth_dates[] = date('M d', strtotime($row['date']));
+            $growth_counts[] = (int)$row['count'];
+        }
+        $categories = [];
+        $categoryCounts = [];
+        while ($row = $category_stats->fetch_assoc()) {
+            $categories[] = $row['category'];
+            $categoryCounts[] = (int)$row['count'];
+        }
+        ?>
         const growthData = {
-            labels: [
-                <?php 
-                $growth_dates = [];
-                $growth_counts = [];
-                while ($row = $growth_data->fetch_assoc()) {
-                    $growth_dates[] = date('M d', strtotime($row['date']));
-                    $growth_counts[] = $row['count'];
-                }
-                echo "'" . implode("', '", $growth_dates) . "'";
-                ?>
-            ],
+            labels: <?= json_encode($growth_dates) ?>,
             datasets: [{
                 label: 'New Users',
-                data: [<?= implode(', ', $growth_counts) ?>],
+                data: <?= json_encode($growth_counts) ?>,
                 borderColor: '#134E5E',
                 backgroundColor: 'rgba(19, 78, 94, 0.1)',
                 fill: true,
@@ -398,19 +399,9 @@ $category_stats = $conn->query("
         };
 
         const categoryData = {
-            labels: [
-                <?php 
-                $categories = [];
-                $categoryCounts = [];
-                while ($row = $category_stats->fetch_assoc()) {
-                    $categories[] = $row['category'];
-                    $categoryCounts[] = $row['count'];
-                }
-                echo "'" . implode("', '", $categories) . "'";
-                ?>
-            ],
+            labels: <?= json_encode($categories) ?>,
             datasets: [{
-                data: [<?= implode(', ', $categoryCounts) ?>],
+                data: <?= json_encode($categoryCounts) ?>,
                 backgroundColor: [
                     '#134E5E', '#71B280', '#9CCB86', '#5D737E',
                     '#3B82F6', '#10B981', '#F59E0B', '#EF4444',

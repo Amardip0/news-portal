@@ -1,35 +1,45 @@
 <?php
 session_start();
-require 'config.php';
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
-    exit;
-}
+require_once __DIR__ . '/../config/database.php';
 
-// Delete bookmark
-if(isset($_GET['delete_bookmark'])) {
-    $id = (int)$_GET['delete_bookmark'];
-    $stmt = $conn->prepare("DELETE FROM bookmarks WHERE id=?");
-    $stmt->bind_param("i", $id);
-    if($stmt->execute()) {
-        $_SESSION['message'] = "Bookmark deleted successfully!";
+$adminRow = require_admin_auth($conn, 'login.php');
+
+// Delete bookmark (CSRF protected)
+if (isset($_GET['delete_bookmark'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $_SESSION['error'] = "Security check failed. Please refresh and try again.";
     } else {
-        $_SESSION['error'] = "Error deleting bookmark: " . $conn->error;
+        $id = (int)$_GET['delete_bookmark'];
+        $stmt = $conn->prepare("DELETE FROM bookmarks WHERE id=?");
+        $stmt->bind_param("i", $id);
+        if ($stmt->execute()) {
+            $_SESSION['message'] = "Bookmark deleted successfully!";
+        } else {
+            $_SESSION['error'] = "Error deleting bookmark: " . $conn->error;
+        }
+        $stmt->close();
     }
     header("Location: manage-bookmarks.php");
     exit;
 }
 
 // Bulk delete bookmarks
-if(isset($_POST['bulk_delete'])) {
-    $bookmark_ids = $_POST['bookmark_ids'] ?? [];
-    if(!empty($bookmark_ids)) {
-        $ids = implode(',', array_map('intval', $bookmark_ids));
-        $conn->query("DELETE FROM bookmarks WHERE id IN ($ids)");
-        $_SESSION['message'] = count($bookmark_ids) . " bookmark(s) deleted successfully!";
-        header("Location: manage-bookmarks.php");
-        exit;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete'])) {
+    if (!verify_csrf()) {
+        $_SESSION['error'] = "Security check failed. Please refresh and try again.";
+    } else {
+        $raw_ids = $_POST['bookmark_ids'] ?? [];
+        $bookmark_ids = is_array($raw_ids) ? array_values(array_filter(array_map('intval', $raw_ids))) : [];
+        if (!empty($bookmark_ids)) {
+            $ids = implode(',', $bookmark_ids);
+            $conn->query("DELETE FROM bookmarks WHERE id IN ($ids)");
+            $_SESSION['message'] = count($bookmark_ids) . " bookmark(s) deleted successfully!";
+        } else {
+            $_SESSION['error'] = "Please select at least one bookmark to delete.";
+        }
     }
+    header("Location: manage-bookmarks.php");
+    exit;
 }
 
 // Fetch bookmarks with search filter
@@ -663,79 +673,7 @@ $categories_res = $conn->query("
 </head>
 <body>
 
-<!-- Mobile Menu Button -->
-<button class="mobile-menu-btn" onclick="toggleSidebar()" style="display: none;">
-    <i class="fas fa-bars"></i>
-</button>
-
-<!-- Sidebar -->
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-leaf"></i> News Admin</h2>
-        <p>Bookmarks Management</p>
-    </div>
-    
-    <nav class="sidebar-nav">
-        <a href="dashboard.php">
-            <i class="fas fa-tachometer-alt"></i>
-            <span>Dashboard</span>
-        </a>
-        
-        <a href="manage-news.php">
-            <i class="fas fa-newspaper"></i>
-            <span>Manage News</span>
-        </a>
-        
-        <a href="manage-authors.php">
-            <i class="fas fa-users"></i>
-            <span>Manage Authors</span>
-        </a>
-        
-        <a href="approve_authors.php">
-            <i class="fas fa-user-check"></i>
-            <span>Approve Authors</span>
-        </a>
-        
-        <a href="manage-comments.php">
-            <i class="fas fa-comments"></i>
-            <span>Manage Comments</span>
-        </a>
-        
-        <a href="manage-bookmarks.php" class="active">
-            <i class="fas fa-bookmark"></i>
-            <span>Manage Bookmarks</span>
-        </a>
-        
-        <a href="manage-categories.php">
-            <i class="fas fa-tags"></i>
-            <span>Categories</span>
-        </a>
-        
-        <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-            <i class="fas fa-sign-out-alt"></i>
-            <span>Logout</span>
-        </a>
-    </nav>
-    
-    <div class="sidebar-stats">
-        <div class="stat-item">
-            <span>Total Bookmarks:</span>
-            <span style="color: var(--light-green); font-weight: bold;"><?= $total_bookmarks ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Today's:</span>
-            <span style="color: var(--success); font-weight: bold;"><?= $today_bookmarks ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Active Users:</span>
-            <span style="color: var(--info); font-weight: bold;"><?= $total_users_bookmarked ?></span>
-        </div>
-    </div>
-    
-    <div class="sidebar-footer">
-        <p>© 2026 News Admin</p>
-    </div>
-</div>
+<?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
 <!-- Main Content -->
 <div class="main-content">
@@ -756,14 +694,14 @@ $categories_res = $conn->query("
     <?php if(isset($_SESSION['message'])): ?>
         <div class="alert alert-success">
             <i class="fas fa-check-circle"></i>
-            <?= $_SESSION['message']; unset($_SESSION['message']); ?>
+            <?= e($_SESSION['message']); unset($_SESSION['message']); ?>
         </div>
     <?php endif; ?>
     
     <?php if(isset($_SESSION['error'])): ?>
         <div class="alert alert-error">
             <i class="fas fa-exclamation-circle"></i>
-            <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+            <?= e($_SESSION['error']); unset($_SESSION['error']); ?>
         </div>
     <?php endif; ?>
 
@@ -867,6 +805,7 @@ $categories_res = $conn->query("
         <div class="table-container">
             <?php if($bookmarks_res->num_rows > 0): ?>
                 <form method="POST" id="bulkForm">
+                    <?= csrf_field() ?>
                     <table id="bookmarksTable">
                         <thead>
                             <tr>
@@ -924,9 +863,9 @@ $categories_res = $conn->query("
                                 </td>
                                 <td>
                                     <div class="action-buttons">
-                                        <a href="?delete_bookmark=<?= $bookmark['id'] ?>" 
+                                        <a href="?delete_bookmark=<?= (int)$bookmark['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                            class="btn-action btn-delete" 
-                                           onclick="return confirm('Are you sure you want to delete this bookmark?\n\nArticle: <?= addslashes($bookmark['news_title']) ?>\nUser: <?= addslashes($bookmark['user_name']) ?>')">
+                                           onclick="return confirm('Are you sure you want to delete this bookmark?')">
                                             <i class="fas fa-trash"></i> Delete
                                         </a>
                                     </div>
@@ -958,23 +897,6 @@ $categories_res = $conn->query("
 </div>
 
 <script>
-// Toggle sidebar on mobile
-function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    sidebar.classList.toggle('active');
-}
-
-// Check screen size for mobile menu
-function checkMobile() {
-    const mobileBtn = document.querySelector('.mobile-menu-btn');
-    if(window.innerWidth <= 768) {
-        mobileBtn.style.display = 'flex';
-    } else {
-        mobileBtn.style.display = 'none';
-        document.getElementById('sidebar').classList.remove('active');
-    }
-}
-
 // Bulk actions
 function toggleSelectAll() {
     const selectAll = document.getElementById('selectAll');
@@ -1009,10 +931,6 @@ setTimeout(function() {
         alert.style.display = 'none';
     });
 }, 5000);
-
-// Initialize on load
-window.addEventListener('load', checkMobile);
-window.addEventListener('resize', checkMobile);
 </script>
 </body>
 </html>

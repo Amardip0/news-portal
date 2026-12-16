@@ -1,6 +1,7 @@
 <?php
 // contact.php - News Portal Contact Page
 session_start();
+require_once __DIR__ . '/config/database.php';
 
 // Set page variables
 $page_title = "Contact Us - News Portal";
@@ -9,63 +10,50 @@ $current_page = "contact";
 // Handle form submission
 $form_success = false;
 $form_error = "";
-$name = $email = $subject = $message = "";
+$name = $email = $subject = $message = $phone = "";
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    // Sanitize and validate inputs
-    $name = htmlspecialchars(trim($_POST['name'] ?? ''));
-    $email = htmlspecialchars(trim($_POST['email'] ?? ''));
-    $subject = htmlspecialchars(trim($_POST['subject'] ?? ''));
-    $message = htmlspecialchars(trim($_POST['message'] ?? ''));
-    $phone = htmlspecialchars(trim($_POST['phone'] ?? ''));
-    
-    // Basic validation
-    $errors = [];
-    
-    if (empty($name)) {
-        $errors[] = "Name is required";
-    }
-    
-    if (empty($email)) {
-        $errors[] = "Email is required";
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "Please enter a valid email address";
-    }
-    
-    if (empty($subject)) {
-        $errors[] = "Subject is required";
-    }
-    
-    if (empty($message)) {
-        $errors[] = "Message is required";
-    } elseif (strlen($message) < 10) {
-        $errors[] = "Message should be at least 10 characters";
-    }
-    
-    // If no errors, process the form
-    if (empty($errors)) {
-        // In a real application, you would:
-        // 1. Save to database
-        // 2. Send email notification
-        // 3. Send confirmation email to user
-        
-        // For demo purposes, we'll simulate success
-        $form_success = true;
-        
-        // Reset form fields
-        $name = $email = $subject = $message = $phone = "";
-        
-        // In real implementation:
-        // mail("contact@newsportal.com", "New Contact Form: $subject", 
-        //     "Name: $name\nEmail: $email\nPhone: $phone\n\nMessage:\n$message");
-        
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    if (!verify_csrf()) {
+        $form_error = "Security check failed. Please refresh and try again.";
     } else {
-        $form_error = implode("<br>", $errors);
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $subject = trim($_POST['subject'] ?? '');
+        $message = trim($_POST['message'] ?? '');
+        $phone = trim($_POST['phone'] ?? '');
+
+        $errors = [];
+        if (empty($name)) {
+            $errors[] = "Name is required";
+        }
+        if (empty($email)) {
+            $errors[] = "Email is required";
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = "Please enter a valid email address";
+        }
+        if (empty($subject)) {
+            $errors[] = "Subject is required";
+        }
+        if (empty($message)) {
+            $errors[] = "Message is required";
+        } elseif (strlen($message) < 10) {
+            $errors[] = "Message should be at least 10 characters";
+        }
+
+        if (empty($errors)) {
+            if (table_exists($conn, 'contact_messages')) {
+                $stmt = $conn->prepare("INSERT INTO contact_messages (name, email, phone, subject, category, message, source) VALUES (?, ?, ?, ?, 'general', ?, 'public')");
+                $stmt->bind_param("sssss", $name, $email, $phone, $subject, $message);
+                $stmt->execute();
+                $stmt->close();
+            }
+            $form_success = true;
+            $name = $email = $subject = $message = $phone = "";
+        } else {
+            $form_error = implode("<br>", array_map('e', $errors));
+        }
     }
 }
-
-// Include database connection if needed
-// require_once 'config/database.php';
 ?>
 
 <!DOCTYPE html>
@@ -669,7 +657,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             <ul class="nav-menu" id="navMenu">
                 <li><a href="index.php"><i class="fas fa-home"></i> Home</a></li>
                 <li><a href="trending.php"><i class="fas fa-fire"></i> Trending</a></li>
-                <li><a href="categories.php"><i class="fas fa-th-large"></i> Categories</a></li>
+                <li><a href="index.php"><i class="fas fa-th-large"></i> Categories</a></li>
                 <li><a href="about.php"><i class="fas fa-info-circle"></i> About</a></li>
                 <li><a href="contact.php" class="active"><i class="fas fa-envelope"></i> Contact</a></li>
                 <li><a href="privacy.php"><i class="fas fa-shield-alt"></i> Privacy</a></li>
@@ -770,14 +758,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 <p class="form-description">Fill out the form below and we'll respond as soon as possible. Fields marked with <span class="required">*</span> are required.</p>
                 
                 <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); ?>" method="POST" class="contact-form" id="contactForm">
+    <?= csrf_field() ?>
                     <div class="form-group">
                         <label for="name">Full Name <span class="required">*</span></label>
-                        <input type="text" id="name" name="name" value="<?php echo $name; ?>" required placeholder="Enter your full name">
+                        <input type="text" id="name" name="name" value="<?php echo e($name); ?>" required placeholder="Enter your full name">
                     </div>
                     
                     <div class="form-group">
                         <label for="email">Email Address <span class="required">*</span></label>
-                        <input type="email" id="email" name="email" value="<?php echo $email; ?>" required placeholder="Enter your email address">
+                        <input type="email" id="email" name="email" value="<?php echo e($email); ?>" required placeholder="Enter your email address">
                     </div>
                     <!--
                     <div class="form-group">
@@ -800,7 +789,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     
                     <div class="form-group full-width">
                         <label for="message">Your Message <span class="required">*</span></label>
-                        <textarea id="message" name="message" required placeholder="Please provide details about your inquiry..."><?php echo $message; ?></textarea>
+                        <textarea id="message" name="message" required placeholder="Please provide details about your inquiry..."><?php echo e($message); ?></textarea>
                     </div>
                     
                     <button type="submit" class="submit-btn">
@@ -906,7 +895,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <h3>Quick Links</h3>
                     <a href="index.php">Home</a>
                     <a href="trending.php">Trending News</a>
-                    <a href="categories.php">Categories</a>
+                    <a href="index.php">Categories</a>
                     <a href="about.php">About Us</a>
                 </div>
                 
@@ -915,7 +904,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <a href="privacy.php">Privacy Policy</a>
                     <a href="terms.php">Terms of Service</a>
                     <a href="cookies.php">Cookie Policy</a>
-                    <a href="disclaimer.php">Disclaimer</a>
+                    <a href="gdpr.php">GDPR Compliance</a>
                 </div>
                 
                 <div class="footer-section">

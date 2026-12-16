@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -516,8 +516,10 @@ footer {
     </button>
 </div>
 
-<!-- Include your footer.php -->
-<?php include 'footer.php'; ?>
+<!-- Include shared footer.php -->
+<?php include __DIR__ . '/includes/footer.php'; ?>
+<script src="https://unpkg.com/feather-icons"></script>
+<script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
 
 <script>
     // Print functionality

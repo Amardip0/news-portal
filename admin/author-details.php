@@ -1,107 +1,140 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
 // Check if user is admin
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
+$adminRow = require_admin_auth($conn, 'login.php');
+
+$author_id = (int)($_GET['id'] ?? 0);
+if ($author_id <= 0) {
+    header("Location: manage-authors.php");
     exit;
 }
 
-$author_id = $_GET['id'] ?? 0;
-$author = $conn->query("SELECT * FROM authors WHERE id = $author_id")->fetch_assoc();
+$stmt = $conn->prepare("SELECT * FROM authors WHERE id = ?");
+$stmt->bind_param("i", $author_id);
+$stmt->execute();
+$author = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
-if(!$author) {
-    die("Author not found!");
+if (!$author) {
+    header("Location: manage-authors.php");
+    exit;
 }
+
 // Get author statistics
-$stats_query = "
-    SELECT 
+$stats_stmt = $conn->prepare("
+    SELECT
         COUNT(*) as total_news,
         SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published_news,
         SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft_news,
         SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_news,
         SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected_news,
-        SUM(view_count) as total_views
-        -- Removed: AVG(rating) as avg_rating,
-        -- Removed: SUM(like_count) as total_likes,
-        -- Removed: SUM(comment_count) as total_comments
-    FROM news 
-    WHERE author_id = $author_id
-";
-$stats_result = $conn->query($stats_query);
-$stats = $stats_result->fetch_assoc();
-
-// Initialize missing stats with 0
-$stats['avg_rating'] = 0;
-$stats['total_likes'] = 0;
-$stats['total_comments'] = 0;
-
-// Get comments count separately
-$comments_count_query = "SELECT COUNT(*) as count FROM comments WHERE news_id IN (SELECT id FROM news WHERE author_id = $author_id)";
-$comments_result = $conn->query($comments_count_query);
-$comments_data = $comments_result->fetch_assoc();
-$stats['total_comments'] = $comments_data['count'] ?? 0;
-// Get recent articles
-$recent_articles = $conn->query("
-    SELECT * FROM news 
-    WHERE author_id = $author_id 
-    ORDER BY created_at DESC 
-    LIMIT 10
+        COALESCE(SUM(view_count), 0) as total_views
+    FROM news
+    WHERE author_id = ?
 ");
+$stats_stmt->bind_param("i", $author_id);
+$stats_stmt->execute();
+$stats = $stats_stmt->get_result()->fetch_assoc();
+$stats_stmt->close();
 
-// Get articles by status
-$articles_by_status = $conn->query("
-    SELECT status, COUNT(*) as count 
-    FROM news 
-    WHERE author_id = $author_id 
-    GROUP BY status
+// Also sum views from views table if greater
+$v_stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM views WHERE news_id IN (SELECT id FROM news WHERE author_id = ?)");
+$v_stmt->bind_param("i", $author_id);
+$v_stmt->execute();
+$views_table_total = (int)($v_stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+$v_stmt->close();
+if ($views_table_total > (int)($stats['total_views'] ?? 0)) {
+    $stats['total_views'] = $views_table_total;
+}
+
+// Average rating across author's articles
+$rating_stmt = $conn->prepare("
+    SELECT COALESCE(ROUND(AVG(ar.rating), 2), 0) as avg_rating, COUNT(ar.id) as rating_count
+    FROM article_ratings ar
+    JOIN news n ON ar.news_id = n.id
+    WHERE n.author_id = ?
 ");
+$rating_stmt->bind_param("i", $author_id);
+$rating_stmt->execute();
+$rating_row = $rating_stmt->get_result()->fetch_assoc();
+$rating_stmt->close();
+$stats['avg_rating'] = (float)($rating_row['avg_rating'] ?? 0);
+$stats['rating_count'] = (int)($rating_row['rating_count'] ?? 0);
 
-// Get popular articles
-$popular_articles = $conn->query("
-    SELECT * FROM news 
-    WHERE author_id = $author_id 
-    ORDER BY view_count DESC 
+// Total bookmarks across author's articles
+$b_stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM bookmarks WHERE news_id IN (SELECT id FROM news WHERE author_id = ?)");
+$b_stmt->bind_param("i", $author_id);
+$b_stmt->execute();
+$stats['total_likes'] = (int)($b_stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+$b_stmt->close();
+
+$c_stmt = $conn->prepare("SELECT COUNT(*) as count FROM comments WHERE news_id IN (SELECT id FROM news WHERE author_id = ?)");
+$c_stmt->bind_param("i", $author_id);
+$c_stmt->execute();
+$stats['total_comments'] = (int)($c_stmt->get_result()->fetch_assoc()['count'] ?? 0);
+$c_stmt->close();
+
+// Recent articles
+$r_stmt = $conn->prepare("SELECT * FROM news WHERE author_id = ? ORDER BY created_at DESC LIMIT 10");
+$r_stmt->bind_param("i", $author_id);
+$r_stmt->execute();
+$recent_articles = $r_stmt->get_result();
+
+// Articles by status
+$s_stmt = $conn->prepare("SELECT status, COUNT(*) as count FROM news WHERE author_id = ? GROUP BY status");
+$s_stmt->bind_param("i", $author_id);
+$s_stmt->execute();
+$articles_by_status = $s_stmt->get_result();
+
+// Popular articles with live view/bookmark/comment counts
+$p_stmt = $conn->prepare("
+    SELECT n.*,
+           (SELECT COUNT(*) FROM views v WHERE v.news_id = n.id) as live_views,
+           (SELECT COUNT(*) FROM bookmarks b WHERE b.news_id = n.id) as bookmark_count,
+           (SELECT COUNT(*) FROM comments c WHERE c.news_id = n.id) as comment_count,
+           (SELECT COALESCE(ROUND(AVG(ar.rating), 2), 0) FROM article_ratings ar WHERE ar.news_id = n.id) as live_rating
+    FROM news n
+    WHERE n.author_id = ?
+    ORDER BY live_views DESC, n.view_count DESC
     LIMIT 5
 ");
+$p_stmt->bind_param("i", $author_id);
+$p_stmt->execute();
+$popular_articles = $p_stmt->get_result();
 
-// Get categories distribution
-$categories = $conn->query("
-    SELECT category, COUNT(*) as count 
-    FROM news 
-    WHERE author_id = $author_id 
-    GROUP BY category 
-    ORDER BY count DESC
-");
+// Categories distribution
+$cat_stmt = $conn->prepare("SELECT category, COUNT(*) as count FROM news WHERE author_id = ? GROUP BY category ORDER BY count DESC");
+$cat_stmt->bind_param("i", $author_id);
+$cat_stmt->execute();
+$categories = $cat_stmt->get_result();
 
-// Calculate account age
+// Account age
 $created_at = new DateTime($author['created_at']);
 $now = new DateTime();
 $account_age = $created_at->diff($now);
 
-// Check if author is currently active
-$last_article = $conn->query("
-    SELECT MAX(created_at) as last_activity 
-    FROM news 
-    WHERE author_id = $author_id
-")->fetch_assoc();
+// Last activity
+$la_stmt = $conn->prepare("SELECT MAX(created_at) as last_activity FROM news WHERE author_id = ?");
+$la_stmt->bind_param("i", $author_id);
+$la_stmt->execute();
+$last_article = $la_stmt->get_result()->fetch_assoc();
+$la_stmt->close();
 
 $is_active = false;
-if(!empty($last_article['last_activity'])) {
+if (!empty($last_article['last_activity'])) {
     $last_activity = new DateTime($last_article['last_activity']);
     $diff = $now->diff($last_activity);
-    $is_active = ($diff->days < 30); // Active if posted in last 30 days
+    $is_active = ($diff->days < 30);
 }
 
-// Get admin info for sidebar
-$admin_id = $_SESSION['admin_id'] ?? 0;
+$admin_id = (int)($_SESSION['admin_id'] ?? 0);
 $admin_email = $_SESSION['admin_email'] ?? '';
 $admin_role = $_SESSION['admin_role'] ?? 'admin';
 
-// Get total authors for sidebar stats
-$total_authors = $conn->query("SELECT COUNT(*) as count FROM authors")->fetch_assoc()['count'];
-$active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE author_status = 'active'")->fetch_assoc()['count'];
+$total_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors")->fetch_assoc()['count'] ?? 0);
+$active_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) IN ('active', 'approved')")->fetch_assoc()['count'] ?? 0);
 ?>
 
 <!DOCTYPE html>
@@ -136,10 +169,10 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
             --success: #28a745;
             --info: #17a2b8;
             --gold: #ffd700;
-            --purple: #9c27b0;
+            --purple: #2E8B57;
             --cyan: #17a2b8;
-            --pink: #e83e8c;
-            --indigo: #6610f2;
+            --pink: #71B280;
+            --indigo: #134E5E;
             --teal: #20c997;
             --orange: #fd7e14;
         }
@@ -834,66 +867,9 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
     </style>
 </head>
 <body>
-    <!-- Mobile Menu Button -->
-    <button class="mobile-menu-btn" onclick="toggleSidebar()">
-        <i class="fas fa-bars"></i>
-    </button>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h2><i class="fas fa-leaf"></i> Forest Admin</h2>
-            <p>Author Details Management</p>
-        </div>
-        
-        <nav class="sidebar-nav">
-            <a href="dashboard.php">
-                <i class="fas fa-tachometer-alt"></i>
-                <span>Dashboard</span>
-            </a>
-            
-            <a href="manage-authors.php">
-                <i class="fas fa-users"></i>
-                <span>Manage Authors</span>
-            </a>
-            
-            <a href="#" class="active">
-                <i class="fas fa-user-edit"></i>
-                <span>Author Details</span>
-            </a>
-            
-            <a href="manage-news.php">
-                <i class="fas fa-newspaper"></i>
-                <span>Manage News</span>
-            </a>
-            
-            <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-                <i class="fas fa-sign-out-alt"></i>
-                <span>Logout</span>
-            </a>
-        </nav>
-        
-        <div class="sidebar-stats">
-            <div class="stat-item">
-                <span>Total Authors:</span>
-                <span style="color: var(--forest-light); font-weight: bold;"><?= $total_authors ?></span>
-            </div>
-            <div class="stat-item">
-                <span>Active Authors:</span>
-                <span style="color: var(--success); font-weight: bold;"><?= $active_authors ?></span>
-            </div>
-            <div class="stat-item">
-                <span>Viewing Author:</span>
-                <span style="color: var(--forest-light); font-weight: bold;">#<?= $author['id'] ?></span>
-            </div>
-        </div>
-        
-        <div class="sidebar-footer">
-            <p>© 2026 Forest Green Admin</p>
-        </div>
-    </div>
-
-    <!-- Main Content -->
+<!-- Main Content -->
     <div class="main-content">
         <!-- Header -->
         <div class="header">
@@ -905,8 +881,8 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
                 <a href="manage-authors.php" class="btn btn-secondary">
                     <i class="fas fa-arrow-left"></i> Back to Authors
                 </a>
-                <a href="edit-author.php?id=<?= $author['id'] ?>" class="btn btn-primary">
-                    <i class="fas fa-edit"></i> Edit Author
+                <a href="manage-authors.php" class="btn btn-primary">
+                    <i class="fas fa-edit"></i> Manage Authors
                 </a>
             </div>
         </div>
@@ -924,9 +900,13 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
                     <h2><?= htmlspecialchars($author['name']) ?></h2>
                     <p class="author-email"><?= htmlspecialchars($author['email']) ?></p>
                     
-                    <div class="author-status <?= $author['author_status'] ?>">
+                    <?php
+                    $statusLower = strtolower((string)$author['author_status']);
+                    $statusClass = ($statusLower === 'active' || $statusLower === 'approved') ? 'status-active' : ($statusLower === 'pending' ? 'status-pending' : 'status-inactive');
+                    ?>
+                    <div class="author-status <?= $statusClass ?>">
                         <i class="fas fa-circle" style="font-size: 8px;"></i>
-                        <?= ucfirst($author['author_status']) ?> Author
+                        <?= e(ucfirst($statusLower)) ?> Author
                         <?= $is_active ? '(Active)' : '(Inactive)' ?>
                     </div>
                     
@@ -1123,7 +1103,7 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
         <div class="activity-section">
             <div class="section-header">
                 <h3><i class="fas fa-newspaper"></i> Recent Articles (<?= $stats['total_news'] ?? 0 ?> total)</h3>
-                <a href="author-articles.php?id=<?= $author['id'] ?>" class="btn btn-sm btn-info">
+                <a href="manage-news.php" class="btn btn-sm btn-info">
                     <i class="fas fa-list"></i> View All
                 </a>
             </div>
@@ -1167,7 +1147,7 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
                                 </td>
                                 <td><?= date('M d, Y', strtotime($article['created_at'])) ?></td>
                                 <td>
-                                    <a href="manage-news.php?id=<?= $article['id'] ?>" 
+                                    <a href="manage-news.php?edit_id=<?= (int)$article['id'] ?>" 
                                        class="btn btn-sm" 
                                        style="background: var(--forest-light); color: white; padding: 4px 8px;">
                                         <i class="fas fa-edit"></i> Edit
@@ -1182,7 +1162,7 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
                 <div class="empty-state">
                     <i class="fas fa-newspaper fa-2x"></i>
                     <p>No articles published yet</p>
-                    <a href="add-news.php?author_id=<?= $author['id'] ?>" class="btn btn-sm btn-primary" style="margin-top: 10px;">
+                    <a href="add-news.php" class="btn btn-sm btn-primary" style="margin-top: 10px;">
                         <i class="fas fa-plus"></i> Add First Article
                     </a>
                 </div>
@@ -1313,25 +1293,25 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 5px;">
                                         <i class="fas fa-eye" style="color: var(--info);"></i>
-                                        <?= number_format($article['view_count']) ?>
+                                        <?= number_format(max((int)$article['view_count'], (int)($article['live_views'] ?? 0))) ?>
                                     </div>
                                 </td>
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 5px;">
-                                        <i class="fas fa-heart" style="color: var(--pink);"></i>
-                                        
+                                        <i class="fas fa-bookmark" style="color: var(--pink);"></i>
+                                        <?= number_format((int)($article['bookmark_count'] ?? 0)) ?>
                                     </div>
                                 </td>
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 5px;">
                                         <i class="fas fa-comment" style="color: var(--purple);"></i>
-                                       
+                                        <?= number_format((int)($article['comment_count'] ?? 0)) ?>
                                     </div>
                                 </td>
                                 <td>
                                     <span class="rating-stars">
                                         <?php 
-                                        $rating = $article['rating'] ?? 0;
+                                        $rating = max((float)($article['rating'] ?? 0), (float)($article['live_rating'] ?? 0));
                                         $full_stars = floor($rating);
                                         $half_star = ($rating - $full_stars) >= 0.5;
                                         $empty_stars = 5 - $full_stars - ($half_star ? 1 : 0);
@@ -1358,23 +1338,6 @@ $active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE auth
     </div>
 
     <script>
-        // Mobile sidebar toggle
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            sidebar.classList.toggle('active');
-        }
-
-        // Auto-hide sidebar on mobile when clicking outside
-        document.addEventListener('click', function(event) {
-            const sidebar = document.getElementById('sidebar');
-            const mobileBtn = document.querySelector('.mobile-menu-btn');
-            
-            if(window.innerWidth <= 992 && sidebar.classList.contains('active') && 
-               !sidebar.contains(event.target) && !mobileBtn.contains(event.target)) {
-                sidebar.classList.remove('active');
-            }
-        });
-
         // Initialize
         document.addEventListener('DOMContentLoaded', function() {
             // Add animation to stat cards

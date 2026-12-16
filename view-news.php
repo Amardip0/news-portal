@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'admin/config.php';
+require_once __DIR__ . '/config/database.php';
 
 if (!isset($_GET['id'])) {
     header("Location: index.php");
@@ -9,31 +9,31 @@ if (!isset($_GET['id'])) {
 
 $news_id = intval($_GET['id']);
 $is_guest = !isset($_SESSION['user_id']);
+$user = null;
+
+if (!$is_guest) {
+    $u_stmt = $conn->prepare("SELECT id, name, email FROM users WHERE id = ?");
+    $u_stmt->bind_param("i", $_SESSION['user_id']);
+    $u_stmt->execute();
+    $user = $u_stmt->get_result()->fetch_assoc();
+    $u_stmt->close();
+}
 
 // Fetch news with author details
 $stmt = $conn->prepare("
-    SELECT n.*, a.name as author_name, a.email as author_email 
-    FROM news n 
-    LEFT JOIN authors a ON n.author_id = a.id 
+    SELECT n.*, a.name as author_name, a.email as author_email
+    FROM news n
+    LEFT JOIN authors a ON n.author_id = a.id
     WHERE n.id = ? AND n.status = 'published'
 ");
 $stmt->bind_param("i", $news_id);
 $stmt->execute();
-$res = $stmt->get_result();
-$news = $res->fetch_assoc();
+$news = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
 if (!$news) {
     header("Location: index.php");
     exit;
-}
-// Check if article is premium and user has access
-if (!$is_guest && $news['is_premium']) {
-    // Check if user exists and is premium
-    if (isset($user['is_premium']) && !$user['is_premium']) {
-        $_SESSION['premium_redirect'] = true;
-        header("Location: premium.php");
-        exit;
-    }
 }
 
 // For GUEST users, track viewed articles
@@ -56,35 +56,157 @@ if ($is_guest) {
         }
     }
 }
-// === HISTORY TRACKING - NEW CODE ADD HERE ===
+// === READING HISTORY & VIEW TRACKING ===
+$viewer_uid = $is_guest ? 0 : (int)$_SESSION['user_id'];
 if (!$is_guest) {
-    // Track this reading in history for logged-in users
     $history_query = $conn->prepare("
         INSERT INTO reading_history (user_id, news_id) 
         VALUES (?, ?) 
         ON DUPLICATE KEY UPDATE read_at = CURRENT_TIMESTAMP
     ");
-    $history_query->bind_param("ii", $_SESSION['user_id'], $news_id);
-    $history_query->execute();
-    
-    // Also record view count
-    $view_query = $conn->prepare("
-        INSERT INTO views (user_id, news_id) 
-        VALUES (?, ?) 
-        ON DUPLICATE KEY UPDATE id=id
-    ");
-    $view_query->bind_param("ii", $_SESSION['user_id'], $news_id);
-    $view_query->execute();
+    if ($history_query) {
+        $history_query->bind_param("ii", $viewer_uid, $news_id);
+        $history_query->execute();
+        $history_query->close();
+    }
 }
-// === END HISTORY TRACKING ===
 
+// Record view once per browser session for GET loads to keep counts accurate across all tables
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (!isset($_SESSION['nh_viewed_articles'])) {
+        $_SESSION['nh_viewed_articles'] = [];
+    }
+    if (empty($_SESSION['nh_viewed_articles'][$news_id])) {
+        $_SESSION['nh_viewed_articles'][$news_id] = true;
+        if ($view_ins = $conn->prepare("INSERT INTO views (user_id, news_id) VALUES (?, ?)")) {
+            $view_ins->bind_param("ii", $viewer_uid, $news_id);
+            $view_ins->execute();
+            $view_ins->close();
+        }
+        if ($vc_upd = $conn->prepare("UPDATE news SET view_count = COALESCE(view_count, 0) + 1, views = COALESCE(views, 0) + 1 WHERE id = ?")) {
+            $vc_upd->bind_param("i", $news_id);
+            $vc_upd->execute();
+            $vc_upd->close();
+        }
+        if (!empty($news['author_id'])) {
+            $authIdTmp = (int)$news['author_id'];
+            if ($av_upd = $conn->prepare("UPDATE authors SET total_views = COALESCE(total_views, 0) + 1 WHERE id = ?")) {
+                $av_upd->bind_param("i", $authIdTmp);
+                $av_upd->execute();
+                $av_upd->close();
+            }
+        }
+        $news['view_count'] = (int)($news['view_count'] ?? 0) + 1;
+        $news['views'] = (int)($news['views'] ?? 0) + 1;
+    }
+}
 
-// Get article views count
+// Get synchronized article views count
 $view_stmt = $conn->prepare("SELECT COUNT(*) as view_count FROM views WHERE news_id = ?");
 $view_stmt->bind_param("i", $news_id);
 $view_stmt->execute();
-$view_result = $view_stmt->get_result();
-$views = $view_result->fetch_assoc()['view_count'];
+$views_table_count = (int)($view_stmt->get_result()->fetch_assoc()['view_count'] ?? 0);
+$view_stmt->close();
+$views = max($views_table_count, (int)($news['view_count'] ?? 0), (int)($news['views'] ?? 0));
+
+// Handle star rating submission (AJAX or standard POST)
+$rating_message = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_rating'])) {
+    $isAjaxRating = !empty($_POST['ajax_rating']);
+    if ($is_guest) {
+        if ($isAjaxRating) json_response(['success' => false, 'message' => 'Please login to rate articles.'], 401);
+        $rating_message = 'Please login to rate articles.';
+    } elseif (!verify_csrf()) {
+        if ($isAjaxRating) json_response(['success' => false, 'message' => 'Invalid security token.'], 403);
+        $rating_message = 'Invalid security token.';
+    } else {
+        $rating_val = (int)($_POST['rating_value'] ?? 0);
+        if ($rating_val < 1 || $rating_val > 5) {
+            if ($isAjaxRating) json_response(['success' => false, 'message' => 'Rating must be between 1 and 5 stars.'], 400);
+            $rating_message = 'Rating must be between 1 and 5 stars.';
+        } else {
+            $r_stmt = $conn->prepare("
+                INSERT INTO article_ratings (news_id, user_id, rating)
+                VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE rating = VALUES(rating), updated_at = CURRENT_TIMESTAMP
+            ");
+            $r_stmt->bind_param("iii", $news_id, $viewer_uid, $rating_val);
+            $r_stmt->execute();
+            $r_stmt->close();
+
+            // Recalculate news average rating
+            $avg_stmt = $conn->prepare("SELECT COALESCE(ROUND(AVG(rating), 2), 0) AS avg_rating, COUNT(*) AS cnt FROM article_ratings WHERE news_id = ?");
+            $avg_stmt->bind_param("i", $news_id);
+            $avg_stmt->execute();
+            $avg_row = $avg_stmt->get_result()->fetch_assoc();
+            $avg_stmt->close();
+
+            $new_avg = (float)($avg_row['avg_rating'] ?? 0);
+            $new_cnt = (int)($avg_row['cnt'] ?? 0);
+            if ($un_stmt = $conn->prepare("UPDATE news SET rating = ? WHERE id = ?")) {
+                $un_stmt->bind_param("di", $new_avg, $news_id);
+                $un_stmt->execute();
+                $un_stmt->close();
+            }
+
+            // Recalculate author average rating across all their rated articles
+            if (!empty($news['author_id'])) {
+                $aid = (int)$news['author_id'];
+                if ($au_avg = $conn->prepare("
+                    UPDATE authors a
+                    SET a.rating = COALESCE((
+                        SELECT ROUND(AVG(ar.rating), 2)
+                        FROM article_ratings ar
+                        JOIN news n ON ar.news_id = n.id
+                        WHERE n.author_id = ?
+                    ), 0)
+                    WHERE a.id = ?
+                ")) {
+                    $au_avg->bind_param("ii", $aid, $aid);
+                    $au_avg->execute();
+                    $au_avg->close();
+                }
+            }
+
+            if ($isAjaxRating) {
+                json_response([
+                    'success' => true,
+                    'avg_rating' => number_format($new_avg, 1),
+                    'rating_count' => $new_cnt,
+                    'user_rating' => $rating_val,
+                    'message' => "Thanks! You rated this article {$rating_val}/5 stars."
+                ]);
+            }
+            $rating_message = "Thanks! You rated this article {$rating_val}/5 stars.";
+        }
+    }
+}
+
+// Fetch live average rating & user rating
+$avg_rating = (float)($news['rating'] ?? 0);
+$rating_count = 0;
+$user_rating = 0;
+if ($rs_stmt = $conn->prepare("SELECT COALESCE(ROUND(AVG(rating), 2), 0) AS avg_rating, COUNT(*) AS cnt FROM article_ratings WHERE news_id = ?")) {
+    $rs_stmt->bind_param("i", $news_id);
+    $rs_stmt->execute();
+    if ($rrow = $rs_stmt->get_result()->fetch_assoc()) {
+        $rating_count = (int)($rrow['cnt'] ?? 0);
+        if ($rating_count > 0) {
+            $avg_rating = (float)$rrow['avg_rating'];
+        }
+    }
+    $rs_stmt->close();
+}
+if (!$is_guest) {
+    if ($ur_stmt = $conn->prepare("SELECT rating FROM article_ratings WHERE news_id = ? AND user_id = ? LIMIT 1")) {
+        $ur_stmt->bind_param("ii", $news_id, $viewer_uid);
+        $ur_stmt->execute();
+        if ($urow = $ur_stmt->get_result()->fetch_assoc()) {
+            $user_rating = (int)$urow['rating'];
+        }
+        $ur_stmt->close();
+    }
+}
 
 // Check if user has bookmarked this news (only for logged-in users)
 $is_bookmarked = false;
@@ -101,6 +223,8 @@ $bookmark_message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bookmark'])) {
     if ($is_guest) {
         $bookmark_message = "Please login to bookmark articles.";
+    } elseif (!verify_csrf()) {
+        $bookmark_message = "Invalid security token.";
     } else {
         if ($is_bookmarked) {
             $delete_stmt = $conn->prepare("DELETE FROM bookmarks WHERE user_id = ? AND news_id = ?");
@@ -118,38 +242,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bookmark'])) {
     }
 }
 
-// Handle new comment (only for logged-in users)
-$comment_error = '';
-$comment_success = '';
+// Handle new comment & own-comment delete (logged-in users, PRG pattern)
+$comment_error = $_SESSION['nh_comment_error'] ?? '';
+$comment_success = $_SESSION['nh_comment_success'] ?? '';
+unset($_SESSION['nh_comment_error'], $_SESSION['nh_comment_success']);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_comment_id'])) {
+    if ($is_guest) {
+        $_SESSION['nh_comment_error'] = "Please login to delete comments.";
+    } elseif (!verify_csrf()) {
+        $_SESSION['nh_comment_error'] = "Invalid security token. Please refresh and try again.";
+    } else {
+        $del_cid = (int)$_POST['delete_comment_id'];
+        $del_stmt = $conn->prepare("DELETE FROM comments WHERE id = ? AND news_id = ? AND user_id = ?");
+        $del_stmt->bind_param("iii", $del_cid, $news_id, $viewer_uid);
+        if ($del_stmt->execute() && $del_stmt->affected_rows > 0) {
+            $_SESSION['nh_comment_success'] = "Comment deleted successfully.";
+        } else {
+            $_SESSION['nh_comment_error'] = "Unable to delete comment.";
+        }
+        $del_stmt->close();
+    }
+    header("Location: view-news.php?id=" . $news_id . "#commentsSection");
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['comment'])) {
     if ($is_guest) {
-        $comment_error = "Please login to post comments.";
+        $_SESSION['nh_comment_error'] = "Please login to post comments.";
+    } elseif (!verify_csrf()) {
+        $_SESSION['nh_comment_error'] = "Invalid security token. Please refresh and try again.";
     } else {
         $comment_text = trim($_POST['comment']);
         if (empty($comment_text)) {
-            $comment_error = "Comment cannot be empty.";
+            $_SESSION['nh_comment_error'] = "Comment cannot be empty.";
         } else {
-            $comment_text = htmlspecialchars(substr($comment_text, 0, 500));
-            $stmt = $conn->prepare("INSERT INTO comments (news_id, user_id, comment) VALUES (?, ?, ?)");
-            $stmt->bind_param("iis", $news_id, $_SESSION['user_id'], $comment_text);
+            $comment_text = substr($comment_text, 0, 500);
+            $stmt = $conn->prepare("INSERT INTO comments (news_id, user_id, comment, status) VALUES (?, ?, ?, 'approved')");
+            $stmt->bind_param("iis", $news_id, $viewer_uid, $comment_text);
             if ($stmt->execute()) {
-                $comment_success = "Comment posted successfully!";
-                unset($_POST['comment']);
+                $_SESSION['nh_comment_success'] = "Comment posted successfully!";
             } else {
-                $comment_error = "Failed to post comment. Please try again.";
+                $_SESSION['nh_comment_error'] = "Failed to post comment. Please try again.";
             }
+            $stmt->close();
         }
     }
+    header("Location: view-news.php?id=" . $news_id . "#commentsSection");
+    exit;
 }
 
-// Fetch comments with user details
-$comments_res = $conn->query("
+// Author published article count
+$author_article_count = 1;
+if (!empty($news['author_id'])) {
+    $ac_stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM news WHERE author_id = ? AND status = 'published'");
+    $ac_stmt->bind_param("i", $news['author_id']);
+    $ac_stmt->execute();
+    $author_article_count = (int)($ac_stmt->get_result()->fetch_assoc()['cnt'] ?? 1);
+    $ac_stmt->close();
+}
+
+// Fetch approved comments with user details
+$comments_stmt = $conn->prepare("
     SELECT c.*, u.name, u.email
-    FROM comments c 
-    JOIN users u ON c.user_id = u.id 
-    WHERE c.news_id = $news_id 
+    FROM comments c
+    JOIN users u ON c.user_id = u.id
+    WHERE c.news_id = ? AND COALESCE(c.status, 'approved') = 'approved'
     ORDER BY c.created_at DESC
 ");
+$comments_stmt->bind_param("i", $news_id);
+$comments_stmt->execute();
+$comments_res = $comments_stmt->get_result();
 
 // Get related news (only for logged-in users)
 $related_res = null;
@@ -465,28 +628,28 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 </div>
                             </button>
                             <div class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
-                                <a href="profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-user mr-2"></i> Profile
                                 </a>
-                                <a href="my-bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-bookmark mr-2"></i> Bookmarks
                                 </a>
-                                <a href="reading-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                <a href="user/reading-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-history mr-2"></i> History
                                 </a>
                                 <div class="border-t border-gray-100 mt-2 pt-2">
-                                    <a href="logout.php" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
+                                    <a href="user/logout.php" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
                                         <i class="fas fa-sign-out-alt mr-2"></i> Logout
                                     </a>
                                 </div>
                             </div>
                         </div>
                     <?php else: ?>
-                        <a href="register.php" 
+                        <a href="user/register.php" 
                            class="bg-gradient-to-r from-[#71B280] to-[#9CCB86] text-white px-6 py-2 rounded-full hover:shadow-lg transition-all duration-200">
                             <i class="fas fa-user-plus mr-2"></i> Create Account
                         </a>
-                        <a href="login.php" 
+                        <a href="user/login.php" 
                            class="bg-white/10 backdrop-blur-sm text-white px-6 py-2 rounded-full hover:bg-white/20 transition-all duration-200">
                             <i class="fas fa-sign-in-alt mr-2"></i> Login
                         </a>
@@ -497,7 +660,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
     </nav>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-15 right-4 z-50 hidden">
+    <div id="toast" class="fixed top-20 right-4 z-50 hidden">
         <div class="bg-white rounded-xl shadow-xl p-4 min-w-[300px] border-l-4">
             <div class="flex items-center space-x-3">
                 <i id="toastIcon" class="fas fa-check-circle text-xl text-green-500"></i>
@@ -531,7 +694,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                     </div>
                 </div>
                 <div>
-                    <a href="register.php" 
+                    <a href="user/register.php" 
                        class="bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-6 py-3 rounded-xl hover:shadow-lg transition-all duration-200 flex items-center">
                         <i class="fas fa-crown mr-2"></i>
                         Create Free Account
@@ -615,10 +778,16 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 <div class="text-sm text-gray-500">News Reporter</div>
                             </div>
                         </div>
-                        <div class="flex items-center space-x-4">
+                        <div class="flex items-center space-x-5">
                             <div class="text-center">
-                                <div class="text-2xl font-bold text-[#134E5E]"><?= $views ?></div>
+                                <div class="text-2xl font-bold text-[#134E5E]" id="topViewsCount"><?= number_format($views) ?></div>
                                 <div class="text-xs text-gray-500">Views</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-2xl font-bold text-[#134E5E]" id="topAvgRating">
+                                    <i class="fas fa-star text-amber-400 text-lg mr-1"></i><?= number_format($avg_rating, 1) ?>
+                                </div>
+                                <div class="text-xs text-gray-500" id="topRatingCount"><?= $rating_count ?> rating<?= $rating_count === 1 ? '' : 's' ?></div>
                             </div>
                             <?php if ($is_guest): ?>
                                 <button onclick="showLoginPrompt('bookmark')" 
@@ -641,11 +810,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
 
                     <!-- Featured Image -->
                     <?php if (!empty($news['image'])):
-                        $image_path = $news['image'];
-                        if (strpos($image_path, '/') !== 0) {
-                            $image_path = '/' . $image_path;
-                        }
-                        $image_path = preg_replace('#/+#', '/', $image_path);
+                        $image_path = resolve_media_url($news['image']);
                     ?>
                         <div class="mb-8 rounded-xl overflow-hidden">
                             <img src="<?= htmlspecialchars($image_path) ?>"
@@ -684,13 +849,53 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         </div>
                     </div>
 
+                    <!-- Article Rating Widget -->
+                    <div class="mt-8 pt-6 border-t border-gray-100" id="ratingSection">
+                        <div class="bg-[#F0F7F1] border border-[#cde3d1] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h3 class="text-lg font-bold text-[#134E5E] flex items-center gap-2">
+                                    <i class="fas fa-star text-amber-400"></i>
+                                    Rate This Article
+                                </h3>
+                                <p class="text-sm text-gray-600 mt-1" id="ratingSummaryText">
+                                    Average Rating: <strong class="text-[#134E5E]" id="avgRatingDisplay"><?= number_format($avg_rating, 1) ?> / 5.0</strong>
+                                    (<span id="ratingCountDisplay"><?= $rating_count ?></span> vote<?= $rating_count === 1 ? '' : 's' ?>)
+                                </p>
+                            </div>
+                            <?php if (!$is_guest): ?>
+                                <div class="flex flex-col sm:items-end gap-2">
+                                    <div class="flex items-center gap-1" id="starRatingButtons" role="group" aria-label="Rate 1 to 5 stars">
+                                        <?php for ($s = 1; $s <= 5; $s++): ?>
+                                            <button type="button"
+                                                    onclick="submitArticleRating(<?= $s ?>)"
+                                                    data-star="<?= $s ?>"
+                                                    class="star-rate-btn text-2xl transition-transform hover:scale-110 focus:outline-none <?= ($user_rating >= $s) ? 'text-amber-400' : 'text-gray-300' ?>"
+                                                    title="Rate <?= $s ?> star<?= $s > 1 ? 's' : '' ?>">
+                                                <i class="fas fa-star"></i>
+                                            </button>
+                                        <?php endfor; ?>
+                                    </div>
+                                    <span class="text-xs font-medium text-[#134E5E]" id="userRatingStatus">
+                                        <?= $user_rating > 0 ? "Your rating: {$user_rating}/5 stars" : 'Click a star to submit your rating' ?>
+                                    </span>
+                                </div>
+                            <?php else: ?>
+                                <a href="user/login.php?redirect=<?= urlencode('view-news.php?id=' . $news_id) ?>"
+                                   class="inline-flex items-center gap-2 bg-[#134E5E] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#0a2f3a] transition">
+                                    <i class="fas fa-sign-in-alt"></i> Login to Rate
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
                     <!-- Social Sharing (Only for logged-in users) -->
                     <?php if (!$is_guest): ?>
                         <div class="mt-8 pt-6 border-t border-gray-100">
                             <h3 class="text-lg font-semibold text-gray-800 mb-4">Share this article</h3>
                             <div class="flex items-center space-x-3">
                                 <?php
-                                $share_url = urlencode("https://" . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
+                                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
+                                $share_url = urlencode($scheme . ($_SERVER['HTTP_HOST'] ?? 'localhost') . ($_SERVER['REQUEST_URI'] ?? ''));
                                 $share_title = urlencode($news['title']);
                                 ?>
                                 <a href="https://www.facebook.com/sharer/sharer.php?u=<?= $share_url ?>" 
@@ -728,7 +933,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 </div>
                                 <h3 class="text-lg font-semibold text-gray-800 mb-2">Share this article</h3>
                                 <p class="text-gray-600 mb-4">Create an account to share articles and save them for later</p>
-                                <a href="register.php" 
+                                <a href="user/register.php" 
                                    class="inline-flex items-center bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-6 py-3 rounded-xl hover:shadow-lg transition-all duration-200">
                                     <i class="fas fa-user-plus mr-2"></i> Create Free Account
                                 </a>
@@ -739,7 +944,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
 
                 <!-- Comments Section -->
                 <?php if (!$is_guest): ?>
-                    <div class="mt-8 bg-white rounded-2xl p-8 card-shadow animate-fadeIn">
+                    <div id="commentsSection" class="mt-8 bg-white rounded-2xl p-8 card-shadow animate-fadeIn">
                         <div class="flex items-center justify-between mb-6">
                             <h2 class="text-2xl font-bold text-gray-900">
                                 Comments 
@@ -773,6 +978,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <div id="commentForm" class="mb-8">
                             <?php if (!$is_guest): ?>
                                 <form method="POST" class="space-y-4">
+                                    <?= csrf_field() ?>
                                     <div>
                                         <textarea name="comment"
                                                   rows="4"
@@ -823,20 +1029,23 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                                             <i class="far fa-clock mr-1"></i> <?= $comment_date ?>
                                                         </div>
                                                     </div>
-                                                    <?php if (isset($_SESSION['user_id']) && $_SESSION['user_id'] == $comment['user_id']): ?>
-                                                        <button class="text-gray-400 hover:text-red-500 transition-colors">
-                                                            <i class="fas fa-trash-alt"></i>
-                                                        </button>
+                                                    <?php if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$comment['user_id']): ?>
+                                                        <form method="POST" onsubmit="return confirm('Delete your comment?');" class="inline">
+                                                            <?= csrf_field() ?>
+                                                            <input type="hidden" name="delete_comment_id" value="<?= (int)$comment['id'] ?>">
+                                                            <button type="submit" class="text-gray-400 hover:text-red-500 transition-colors" title="Delete Comment">
+                                                                <i class="fas fa-trash-alt"></i>
+                                                            </button>
+                                                        </form>
                                                     <?php endif; ?>
                                                 </div>
                                                 <p class="text-gray-700 leading-relaxed"><?= htmlspecialchars($comment['comment']) ?></p>
                                                 
                                                 <!-- Comment Actions -->
                                                 <div class="mt-3 flex items-center space-x-4">
-                                                    <button class="text-gray-500 hover:text-[#71B280] transition-colors text-sm">
-                                                        <i class="far fa-thumbs-up mr-1"></i> Helpful
-                                                    </button>
-                                                    <button class="text-gray-500 hover:text-[#71B280] transition-colors text-sm">
+                                                    <button type="button"
+                                                            onclick="replyToComment(<?= htmlspecialchars(json_encode($comment['name']), ENT_QUOTES, 'UTF-8') ?>)"
+                                                            class="text-gray-500 hover:text-[#71B280] transition-colors text-sm">
                                                         <i class="far fa-comment mr-1"></i> Reply
                                                     </button>
                                                 </div>
@@ -865,11 +1074,11 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 Create a free account to read and post comments. Engage with other readers and share your perspective on this article.
                             </p>
                             <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                                <a href="register.php" 
+                                <a href="user/register.php" 
                                    class="bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-8 py-3 rounded-xl hover:shadow-lg transition-all duration-200 flex items-center justify-center">
                                     <i class="fas fa-user-plus mr-2"></i> Create Free Account
                                 </a>
-                                <a href="login.php" 
+                                <a href="user/login.php" 
                                    class="bg-white border-2 border-[#71B280] text-[#134E5E] px-8 py-3 rounded-xl hover:bg-[#F0F7F1] transition-all duration-200 flex items-center justify-center">
                                     <i class="fas fa-sign-in-alt mr-2"></i> Login to Comment
                                 </a>
@@ -897,7 +1106,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                     <div class="space-y-4">
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-gray-600">Articles Written</span>
-                            <span class="font-semibold text-[#134E5E]"><?= rand(10, 100) ?>+</span>
+                            <span class="font-semibold text-[#134E5E]"><?= (int)$author_article_count ?></span>
                         </div>
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-gray-600">Expertise</span>
@@ -920,11 +1129,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 <a href="view-news.php?id=<?= $related['id'] ?>" class="block group">
                                     <div class="flex space-x-3 p-3 rounded-xl hover:bg-gray-50 transition-colors">
                                         <?php if (!empty($related['image'])):
-                                            $related_image = $related['image'];
-                                            if (strpos($related_image, '/') !== 0) {
-                                                $related_image = '/' . $related_image;
-                                            }
-                                            $related_image = preg_replace('#/+#', '/', $related_image);
+                                            $related_image = resolve_media_url($related['image']);
                                         ?>
                                             <div class="flex-shrink-0">
                                                 <div class="w-16 h-16 rounded-lg overflow-hidden bg-gray-200">
@@ -958,7 +1163,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                             </div>
                             <h3 class="text-lg font-bold text-gray-800 mb-2">Discover More Articles</h3>
                             <p class="text-gray-600 mb-4">Create an account to see personalized recommendations</p>
-                            <a href="register.php" 
+                            <a href="user/register.php" 
                                class="inline-flex items-center bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-6 py-3 rounded-xl hover:shadow-lg transition-all duration-200">
                                 <i class="fas fa-user-plus mr-2"></i> Get Personalized Feed
                             </a>
@@ -986,18 +1191,22 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                             <span class="font-bold"><?= number_format($views) ?></span>
                         </div>
                         <div class="flex items-center justify-between">
+                            <span>Average Rating</span>
+                            <span class="font-bold" id="sidebarAvgRating"><?= number_format($avg_rating, 1) ?> / 5.0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
                             <span>Comments</span>
                             <span class="font-bold"><?= $comments_res->num_rows ?></span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Newsletter (For Guests) -->
+                <!-- Join Banner (For Guests) -->
                 <?php if ($is_guest): ?>
                     <div class="mt-8 bg-white rounded-2xl p-6 card-shadow animate-fadeIn">
                         <div class="text-center">
-                            <i class="fas fa-crown text-4xl text-[#f59e0b] mb-4"></i>
-                            <h3 class="text-xl font-bold text-gray-900 mb-2">Unlock Premium Features</h3>
+                            <i class="fas fa-leaf text-4xl text-[#71B280] mb-4"></i>
+                            <h3 class="text-xl font-bold text-gray-900 mb-2">Join NewsHub Free</h3>
                             <ul class="text-left space-y-2 mb-6">
                                 <li class="flex items-center text-gray-700">
                                     <i class="fas fa-check-circle text-green-500 mr-2"></i>
@@ -1009,36 +1218,35 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                 </li>
                                 <li class="flex items-center text-gray-700">
                                     <i class="fas fa-check-circle text-green-500 mr-2"></i>
-                                    Comment & engage
+                                    Comment, rate & engage
                                 </li>
                                 <li class="flex items-center text-gray-700">
                                     <i class="fas fa-check-circle text-green-500 mr-2"></i>
                                     Personalized recommendations
                                 </li>
                             </ul>
-                            <a href="register.php" 
-                               class="w-full bg-gradient-to-r from-[#f59e0b] to-[#fbbf24] text-white py-3 rounded-xl hover:shadow-lg transition-all duration-200 flex items-center justify-center">
-                                <i class="fas fa-crown mr-2"></i>
+                            <a href="user/register.php" 
+                               class="w-full bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white py-3 rounded-xl hover:shadow-lg transition-all duration-200 flex items-center justify-center font-semibold">
+                                <i class="fas fa-user-plus mr-2"></i>
                                 Create Free Account
                             </a>
                         </div>
                     </div>
                 <?php else: ?>
-                    <!-- Newsletter for logged-in users -->
+                    <!-- Quick Explore Card for logged-in users -->
                     <div class="mt-8 bg-white rounded-2xl p-6 card-shadow animate-fadeIn">
                         <div class="text-center">
-                            <i class="fas fa-envelope-open-text text-4xl text-[#71B280] mb-4"></i>
-                            <h3 class="text-xl font-bold text-gray-900 mb-2">Stay Updated</h3>
-                            <p class="text-gray-600 mb-4">Subscribe to our newsletter for the latest news</p>
-                            <form class="space-y-3">
-                                <input type="email" 
-                                       placeholder="Your email address"
-                                       class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#71B280] focus:border-transparent">
-                                <button type="submit"
-                                        class="w-full bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white py-3 rounded-xl hover:shadow-lg transition-all duration-200">
-                                    Subscribe Now
-                                </button>
-                            </form>
+                            <i class="fas fa-bookmark text-4xl text-[#71B280] mb-4"></i>
+                            <h3 class="text-xl font-bold text-gray-900 mb-2">Your Reading Space</h3>
+                            <p class="text-gray-600 mb-4">Revisit saved articles and track your reading activity anytime.</p>
+                            <div class="space-y-2">
+                                <a href="user/bookmarks.php" class="block w-full bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white py-2.5 rounded-xl font-semibold hover:shadow-lg transition">
+                                    View Saved Bookmarks
+                                </a>
+                                <a href="user/reading-history.php" class="block w-full border border-[#71B280] text-[#134E5E] py-2.5 rounded-xl font-semibold hover:bg-[#F0F7F1] transition">
+                                    Reading History
+                                </a>
+                            </div>
                         </div>
                     </div>
                 <?php endif; ?>
@@ -1060,7 +1268,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <h4 class="font-semibold mb-4">Quick Links</h4>
                         <ul class="space-y-2">
                             <li><a href="index.php" class="hover:text-[#9CCB86] transition-colors">Home</a></li>
-                            <li><a href="categories.php" class="hover:text-[#9CCB86] transition-colors">Categories</a></li>
+                            <li><a href="trending.php" class="hover:text-[#9CCB86] transition-colors">Trending</a></li>
                             <li><a href="about.php" class="hover:text-[#9CCB86] transition-colors">About Us</a></li>
                             <li><a href="contact.php" class="hover:text-[#9CCB86] transition-colors">Contact</a></li>
                         </ul>
@@ -1068,10 +1276,10 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                     <div>
                         <h4 class="font-semibold mb-4">For Guests</h4>
                         <ul class="space-y-2">
-                            <li><a href="register.php" class="hover:text-[#9CCB86] transition-colors">Create Account</a></li>
-                            <li><a href="login.php" class="hover:text-[#9CCB86] transition-colors">Login</a></li>
-                            <li><a href="pricing.php" class="hover:text-[#9CCB86] transition-colors">Pricing</a></li>
-                            <li><a href="faq.php" class="hover:text-[#9CCB86] transition-colors">FAQ</a></li>
+                            <li><a href="user/register.php" class="hover:text-[#9CCB86] transition-colors">Create Account</a></li>
+                            <li><a href="user/login.php" class="hover:text-[#9CCB86] transition-colors">Login</a></li>
+                            <li><a href="trending.php" class="hover:text-[#9CCB86] transition-colors">Trending Stories</a></li>
+                            <li><a href="about.php" class="hover:text-[#9CCB86] transition-colors">FAQ</a></li>
                         </ul>
                     </div>
                     <div>
@@ -1177,19 +1385,20 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
         async function toggleBookmark(newsId) {
             const bookmarkBtn = document.getElementById('bookmarkBtn');
             const icon = bookmarkBtn.querySelector('i');
-            
+            const csrfToken = <?= json_encode(csrf_token()) ?>;
+
             try {
                 const formData = new FormData();
                 formData.append('bookmark', 'true');
                 formData.append('news_id', newsId);
-                
+                formData.append('csrf_token', csrfToken);
+
                 const response = await fetch('', {
                     method: 'POST',
                     body: formData
                 });
-                
+
                 if (response.ok) {
-                    // Toggle bookmark state
                     if (bookmarkBtn.classList.contains('bg-[#71B280]')) {
                         bookmarkBtn.classList.remove('bg-[#71B280]', 'text-white');
                         bookmarkBtn.classList.add('text-[#71B280]');
@@ -1203,8 +1412,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         icon.classList.add('fa-solid');
                         showToast('Article bookmarked!', 'success');
                     }
-                    
-                    // Add animation
+
                     bookmarkBtn.classList.add('bookmark-animate');
                     setTimeout(() => {
                         bookmarkBtn.classList.remove('bookmark-animate');
@@ -1241,7 +1449,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
             
             // Optionally redirect to login page after showing toast
             setTimeout(() => {
-                window.location.href = 'login.php?redirect=' + encodeURIComponent(window.location.pathname + window.location.search);
+                window.location.href = 'user/login.php?redirect=' + encodeURIComponent(window.location.pathname + window.location.search);
             }, 2000);
         }
 
@@ -1260,12 +1468,70 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
             });
         }
 
+        // Submit article star rating (AJAX)
+        async function submitArticleRating(stars) {
+            const csrfToken = <?= json_encode(csrf_token()) ?>;
+            try {
+                const formData = new FormData();
+                formData.append('submit_rating', '1');
+                formData.append('ajax_rating', '1');
+                formData.append('rating_value', stars);
+                formData.append('csrf_token', csrfToken);
+
+                const res = await fetch('', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showToast((data && data.message) || 'Could not save rating', 'error');
+                    return;
+                }
+
+                document.querySelectorAll('.star-rate-btn').forEach(btn => {
+                    const val = parseInt(btn.dataset.star, 10);
+                    btn.classList.toggle('text-amber-400', val <= stars);
+                    btn.classList.toggle('text-gray-300', val > stars);
+                });
+
+                const avgEl = document.getElementById('avgRatingDisplay');
+                const cntEl = document.getElementById('ratingCountDisplay');
+                const topAvg = document.getElementById('topAvgRating');
+                const topCnt = document.getElementById('topRatingCount');
+                const sideAvg = document.getElementById('sidebarAvgRating');
+                const statusEl = document.getElementById('userRatingStatus');
+
+                if (avgEl) avgEl.textContent = `${data.avg_rating} / 5.0`;
+                if (cntEl) cntEl.textContent = data.rating_count;
+                if (topAvg) topAvg.innerHTML = `<i class="fas fa-star text-amber-400 text-lg mr-1"></i>${data.avg_rating}`;
+                if (topCnt) topCnt.textContent = `${data.rating_count} rating${data.rating_count === 1 ? '' : 's'}`;
+                if (sideAvg) sideAvg.textContent = `${data.avg_rating} / 5.0`;
+                if (statusEl) statusEl.textContent = `Your rating: ${stars}/5 stars`;
+
+                showToast(data.message, 'success');
+            } catch (err) {
+                showToast('Network error while submitting rating', 'error');
+            }
+        }
+
+        // Pre-fill reply mention into comment box
+        function replyToComment(authorName) {
+            const textarea = document.querySelector('textarea[name="comment"]');
+            if (!textarea) return;
+            const prefix = `@${authorName} `;
+            if (!textarea.value.startsWith(prefix)) {
+                textarea.value = prefix + textarea.value;
+            }
+            textarea.dispatchEvent(new Event('input'));
+            scrollToComments();
+        }
+
         // Scroll to comments
         function scrollToComments() {
-            document.getElementById('commentForm').scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-            });
+            const target = document.getElementById('commentForm') || document.getElementById('commentsSection');
+            if (target) {
+                target.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            }
             
             // Focus on textarea if logged in
             const textarea = document.querySelector('textarea[name="comment"]');

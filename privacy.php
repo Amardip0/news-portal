@@ -386,7 +386,7 @@ $current_page = "privacy";
             <ul class="nav-menu" id="navMenu">
                 <li><a href="index.php"><i class="fas fa-home"></i> Home</a></li>
                 <li><a href="trending.php"><i class="fas fa-fire"></i> Trending</a></li>
-                <li><a href="categories.php"><i class="fas fa-th-large"></i> Categories</a></li>
+                <li><a href="index.php"><i class="fas fa-th-large"></i> Categories</a></li>
                 <li><a href="about.php"><i class="fas fa-info-circle"></i> About</a></li>
                 <li><a href="contact.php"><i class="fas fa-envelope"></i> Contact</a></li>
                 <li><a href="privacy.php" class="active"><i class="fas fa-shield-alt"></i> Privacy</a></li>
@@ -501,7 +501,7 @@ $current_page = "privacy";
                     <h3>Quick Links</h3>
                     <a href="index.php">Home</a>
                     <a href="trending.php">Trending News</a>
-                    <a href="categories.php">Categories</a>
+                    <a href="index.php">Categories</a>
                     <a href="about.php">About Us</a>
                 </div>
                 
@@ -510,7 +510,7 @@ $current_page = "privacy";
                     <a href="privacy.php">Privacy Policy</a>
                     <a href="terms.php">Terms of Service</a>
                     <a href="cookies.php">Cookie Policy</a>
-                    <a href="disclaimer.php">Disclaimer</a>
+                    <a href="gdpr.php">GDPR Compliance</a>
                 </div>
                 
                 <div class="footer-section">

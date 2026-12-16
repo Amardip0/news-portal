@@ -1,66 +1,70 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
-    exit;
-}
+$admin_data = require_admin_auth($conn, 'login.php');
 
-$admin_id = $_SESSION['admin_id'] ?? 0;
-$admin_email = $_SESSION['admin_email'] ?? '';
-$admin_role = $_SESSION['admin_role'] ?? 'admin';
+$admin_id = (int)$admin_data['id'];
+$admin_email = $_SESSION['admin_email'] ?? $admin_data['email'];
+$admin_role = $admin_data['role'] ?? 'admin';
 
-// Check if super admin by email
-$is_super_admin = false;
-$is_main_admin = false;
+$is_super_admin = ($admin_email === 'superadmin@email.com');
+$is_main_admin = 0;
 
-if($admin_email === 'superadmin@email.com') {
-    $is_super_admin = true;
-    $admin_role = 'superadmin';
-}
-
-// Get admin data
 $stmt = $conn->prepare("SELECT role, is_main_admin FROM admin WHERE id = ?");
 $stmt->bind_param("i", $admin_id);
 $stmt->execute();
 $result = $stmt->get_result();
-
-if($result->num_rows > 0) {
+if ($result->num_rows > 0) {
     $admin_data = $result->fetch_assoc();
     $admin_role = $admin_data['role'] ?? $admin_role;
-    $is_main_admin = $admin_data['is_main_admin'] ?? 0;
-    
-    if($admin_email === 'superadmin@email.com') {
+    $is_main_admin = (int)($admin_data['is_main_admin'] ?? 0);
+    if ($is_super_admin || $admin_role === 'superadmin') {
         $admin_role = 'superadmin';
         $is_super_admin = true;
     }
 }
 $stmt->close();
 
-$user_id = $_GET['id'] ?? 0;
-$user = $conn->query("SELECT * FROM users WHERE id = $user_id")->fetch_assoc();
-
-if(!$user) {
-    die("User not found!");
+$user_id = (int)($_GET['id'] ?? 0);
+if ($user_id <= 0) {
+    header("Location: manage-users.php");
+    exit;
 }
 
-// Get user statistics
-$comments_count = $conn->query("SELECT COUNT(*) as count FROM comments WHERE user_id = $user_id")->fetch_assoc()['count'];
-$bookmarks_count = $conn->query("SELECT COUNT(*) as count FROM bookmarks WHERE user_id = $user_id")->fetch_assoc()['count'];
-//$likes_count = $conn->query("SELECT COUNT(*) as count FROM likes WHERE user_id = $user_id")->fetch_assoc()['count'] ?? 0;
-//$news_views_count = $conn->query("SELECT COUNT(*) as count FROM news_views WHERE user_id = $user_id")->fetch_assoc()['count'] ?? 0;
+$u_stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
+$u_stmt->bind_param("i", $user_id);
+$u_stmt->execute();
+$user = $u_stmt->get_result()->fetch_assoc();
+$u_stmt->close();
 
-// Get recent activity
-$recent_comments = $conn->query("SELECT c.*, n.title as news_title FROM comments c 
-                                LEFT JOIN news n ON c.news_id = n.id 
-                                WHERE c.user_id = $user_id 
-                                ORDER BY c.created_at DESC LIMIT 5");
+if (!$user) {
+    header("Location: manage-users.php");
+    exit;
+}
 
-$recent_bookmarks = $conn->query("SELECT b.*, n.title, n.category, n.author_id FROM bookmarks b 
-                                 LEFT JOIN news n ON b.news_id = n.id 
-                                 WHERE b.user_id = $user_id 
-                                 ORDER BY b.created_at DESC LIMIT 5");
+// Get user statistics with prepared statements
+$c_stmt = $conn->prepare("SELECT COUNT(*) as count FROM comments WHERE user_id = ?");
+$c_stmt->bind_param("i", $user_id);
+$c_stmt->execute();
+$comments_count = (int)($c_stmt->get_result()->fetch_assoc()['count'] ?? 0);
+$c_stmt->close();
+
+$b_stmt = $conn->prepare("SELECT COUNT(*) as count FROM bookmarks WHERE user_id = ?");
+$b_stmt->bind_param("i", $user_id);
+$b_stmt->execute();
+$bookmarks_count = (int)($b_stmt->get_result()->fetch_assoc()['count'] ?? 0);
+$b_stmt->close();
+
+$rc_stmt = $conn->prepare("SELECT c.*, n.title as news_title FROM comments c LEFT JOIN news n ON c.news_id = n.id WHERE c.user_id = ? ORDER BY c.created_at DESC LIMIT 5");
+$rc_stmt->bind_param("i", $user_id);
+$rc_stmt->execute();
+$recent_comments = $rc_stmt->get_result();
+
+$rb_stmt = $conn->prepare("SELECT b.*, n.title, n.category, n.author_id FROM bookmarks b LEFT JOIN news n ON b.news_id = n.id WHERE b.user_id = ? ORDER BY b.created_at DESC LIMIT 5");
+$rb_stmt->bind_param("i", $user_id);
+$rb_stmt->execute();
+$recent_bookmarks = $rb_stmt->get_result();
 
 // Calculate account age
 $created_at = new DateTime($user['created_at']);
@@ -114,10 +118,10 @@ if(!empty($user['last_login'])) {
             --success: #28a745;
             --info: #17a2b8;
             --gold: #ffd700;
-            --purple: #9c27b0;
+            --purple: #2E8B57;
             --cyan: #17a2b8;
-            --pink: #e83e8c;
-            --indigo: #6610f2;
+            --pink: #71B280;
+            --indigo: #134E5E;
         }
 
         * {
@@ -727,69 +731,9 @@ if(!empty($user['last_login'])) {
     </style>
 </head>
 <body>
-    <!-- Mobile Menu Button -->
-    <button class="mobile-menu-btn" onclick="toggleSidebar()">
-        <i class="fas fa-bars"></i>
-    </button>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
-    <!-- Sidebar -->
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h2><i class="fas fa-leaf"></i> Forest Admin</h2>
-            <p>User Details Management</p>
-        </div>
-        
-        <nav class="sidebar-nav">
-            <a href="dashboard.php">
-                <i class="fas fa-tachometer-alt"></i>
-                <span>Dashboard</span>
-            </a>
-            
-            <a href="manage-news.php">
-                <i class="fas fa-newspaper"></i>
-                <span>Manage News</span>
-            </a>
-            
-            <a href="manage-authors.php">
-                <i class="fas fa-users"></i>
-                <span>Manage Authors</span>
-            </a>
-            
-            <a href="manage-admins.php">
-                <i class="fas fa-user-shield"></i>
-                <span>Manage Admins</span>
-            </a>
-            
-            <a href="#" class="active">
-                <i class="fas fa-user-circle"></i>
-                <span>User Details</span>
-            </a>
-            
-            <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-                <i class="fas fa-sign-out-alt"></i>
-                <span>Logout</span>
-            </a>
-        </nav>
-        
-        <div class="sidebar-stats">
-            <div class="stat-item">
-                <span>Your Role:</span>
-                <span style="color: <?= $is_main_admin ? 'var(--gold)' : ($admin_role === 'superadmin' ? 'var(--purple)' : 'var(--success)') ?>; font-weight: bold;">
-                    <?= $is_main_admin ? 'Main Admin' : ($admin_role === 'superadmin' ? 'Super Admin' : ucfirst($admin_role)) ?>
-                </span>
-            </div>
-            <div class="stat-item">
-                <span>Viewing User:</span>
-                <span style="color: var(--forest-light); font-weight: bold;">#<?= $user['id'] ?></span>
-            </div>
-        </div>
-        
-        <div class="sidebar-footer">
-            <p>© 2026 Forest Green Admin</p>
-        </div>
-    </div>
-
-    <!-- Main Content -->
+<!-- Main Content -->
     <div class="main-content">
         <!-- Header -->
         <div class="header">
@@ -802,7 +746,7 @@ if(!empty($user['last_login'])) {
                     <i class="fas fa-arrow-left"></i> Back to Users
                 </a>
                 <?php if($is_main_admin || $is_super_admin): ?>
-                    <a href="?delete_user=<?= $user['id'] ?>" 
+                    <a href="manage-users.php?delete_user=<?= (int)$user['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>"  
                        class="btn btn-danger"
                        onclick="return confirm('Are you sure you want to delete this user? This action cannot be undone.')">
                         <i class="fas fa-trash"></i> Delete User
@@ -815,7 +759,7 @@ if(!empty($user['last_login'])) {
         <div class="user-profile">
             <div>
                 <?php if(!empty($user['profile_picture']) && $user['profile_picture'] !== 'default_avatar.jpg'): ?>
-                    <img src="../uploads/profile_pictures/<?= htmlspecialchars($user['profile_picture']) ?>" 
+                    <img src="<?= e(resolve_media_url('uploads/profiles/' . $user['profile_picture'], 'uploads/profiles/default_avatar.jpg')) ?>" 
                          alt="<?= htmlspecialchars($user['name']) ?>" 
                          class="profile-avatar">
                 <?php else: ?>
@@ -975,7 +919,7 @@ if(!empty($user['last_login'])) {
         <div class="activity-section">
             <div class="section-header">
                 <h3><i class="fas fa-comments"></i> Recent Comments (<?= $comments_count ?> total)</h3>
-                <a href="manage-comments.php?id=<?= $user['id'] ?>" class="btn btn-sm btn-info">
+                <a href="manage-comments.php" class="btn btn-sm btn-info">
                     <i class="fas fa-list"></i> View All
                 </a>
             </div>
@@ -1002,17 +946,13 @@ if(!empty($user['last_login'])) {
                                         <?= htmlspecialchars($comment['comment']) ?>
                                     </div>
                                 </td>
-                                <!--
                                 <td><?= date('M d, Y', strtotime($comment['created_at'])) ?></td>
                                 <td>
-                                    <?php if($comment['status'] == 'approved'): ?>
-                                        <span class="badge badge-success">Approved</span>
-                                    <?php elseif($comment['status'] == 'pending'): ?>
-                                        <span class="badge badge-warning">Pending</span>
-                                    <?php else: ?>
-                                        <span class="badge badge-danger">Rejected</span>
-                                    <?php endif; ?>
-                                </td>-->
+                                    <?php $cStatus = $comment['status'] ?? 'approved'; ?>
+                                    <span class="badge <?= $cStatus === 'approved' ? 'badge-success' : ($cStatus === 'pending' ? 'badge-warning' : 'badge-danger') ?>">
+                                        <?= e(ucfirst($cStatus)) ?>
+                                    </span>
+                                </td>
                             </tr>
                             <?php endwhile; ?>
                         </tbody>
@@ -1030,7 +970,7 @@ if(!empty($user['last_login'])) {
         <div class="activity-section">
             <div class="section-header">
                 <h3><i class="fas fa-bookmark"></i> Recent Bookmarks (<?= $bookmarks_count ?> total)</h3>
-                <a href="manage-bookmarks.php?id=<?= $user['id'] ?>" class="btn btn-sm btn-info">
+                <a href="manage-bookmarks.php" class="btn btn-sm btn-info">
                     <i class="fas fa-list"></i> View All
                 </a>
             </div>
@@ -1085,32 +1025,13 @@ if(!empty($user['last_login'])) {
     </div>
 
     <script>
-        // Mobile sidebar toggle
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            sidebar.classList.toggle('active');
-        }
-
-        // Auto-hide sidebar on mobile when clicking outside
-        document.addEventListener('click', function(event) {
-            const sidebar = document.getElementById('sidebar');
-            const mobileBtn = document.querySelector('.mobile-menu-btn');
-            
-            if(window.innerWidth <= 992 && sidebar.classList.contains('active') && 
-               !sidebar.contains(event.target) && !mobileBtn.contains(event.target)) {
-                sidebar.classList.remove('active');
-            }
-        });
-
         // Keyboard shortcuts
         document.addEventListener('keydown', function(e) {
-            // Escape to go back
-            if(e.key === 'Escape') {
-                window.location.href = 'manage-admins.php';
+            if (e.key === 'Escape') {
+                window.location.href = 'manage-users.php';
             }
-            // Ctrl+B to go back
-            if(e.ctrlKey && e.key === 'b') {
-                window.location.href = 'manage-admins.php';
+            if (e.ctrlKey && e.key === 'b') {
+                window.location.href = 'manage-users.php';
             }
         });
 

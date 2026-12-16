@@ -1,6 +1,6 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
 // If already logged in, redirect to dashboard
 if (isset($_SESSION['admin_id'])) {
@@ -11,39 +11,45 @@ if (isset($_SESSION['admin_id'])) {
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = $_POST['email'];
-    $password = $_POST['password'];
-
-    // Prepare statement for security
-    $stmt = $conn->prepare("SELECT * FROM admin WHERE email = ?");
-    $stmt->bind_param("s", $email);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $user = $res->fetch_assoc();
-
-    if ($user) {
-        // Verify password
-        if (password_verify($password, $user['password'])) {
-            // Set all session variables
-            $_SESSION['admin'] = true;
-            $_SESSION['admin_id'] = $user['id'];
-            $_SESSION['admin_email'] = $user['email'];
-            $_SESSION['admin_name'] = $user['name'];
-            $_SESSION['admin_role'] = $user['role'] ?? 'admin';
-            
-            // Log login activity
-            $log_stmt = $conn->prepare("INSERT INTO admin_logs (admin_id, action) VALUES (?, 'Login')");
-            $log_stmt->bind_param("i", $user['id']);
-            $log_stmt->execute();
-            
-            // Redirect to dashboard
-            header("Location: dashboard.php");
-            exit;
-        } else {
-            $error = "Invalid password!";
-        }
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        $error = "No admin found with this email!";
+        $email = trim($_POST['email'] ?? '');
+        $password = $_POST['password'] ?? '';
+
+        $stmt = $conn->prepare("SELECT * FROM admin WHERE email = ?");
+        $stmt->bind_param("s", $email);
+        $stmt->execute();
+        $user = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($user) {
+            if (password_verify($password, $user['password'])) {
+                session_regenerate_id(true);
+                $_SESSION['admin'] = true;
+                $_SESSION['admin_id'] = (int)$user['id'];
+                $_SESSION['admin_email'] = $user['email'];
+                $_SESSION['admin_name'] = $user['name'];
+                $_SESSION['admin_role'] = $user['role'] ?? 'admin';
+
+                if (table_exists($conn, 'admin_logs')) {
+                    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+                    $log_stmt = $conn->prepare("INSERT INTO admin_logs (admin_id, action, ip_address) VALUES (?, 'Login', ?)");
+                    if ($log_stmt) {
+                        $log_stmt->bind_param("is", $user['id'], $ip);
+                        $log_stmt->execute();
+                        $log_stmt->close();
+                    }
+                }
+
+                header("Location: dashboard.php");
+                exit;
+            } else {
+                $error = "Invalid password!";
+            }
+        } else {
+            $error = "No admin found with this email!";
+        }
     }
 }
 ?>
@@ -483,6 +489,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
             
             <form method="POST" id="loginForm">
+                <?= csrf_field() ?>
                 <!-- Email -->
                 <div class="form-group">
                     <label class="form-label">
@@ -535,13 +542,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             
             <!-- Author Login -->
-            <a href="../auther/author_login.php" class="author-btn">
+            <a href="../author/login.php" class="author-btn">
                 <i class="fas fa-user-edit"></i>
                 <span>Login as Author</span>
             </a>
             
             <!-- Back to User Login -->
-            <a href="../login.php" class="back-link">
+            <a href="../user/login.php" class="back-link">
                 <i class="fas fa-arrow-left"></i>
                 <span>Back to User Login</span>
             </a>
@@ -659,13 +666,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // Escape to go back
             if (e.key === 'Escape') {
-                window.location.href = '../login.php';
+                window.location.href = '../user/login.php';
             }
             
             // Alt + A for author login
             if (e.altKey && e.key === 'a') {
                 e.preventDefault();
-                window.location.href = '../auther/author_login.php';
+                window.location.href = '../author/login.php';
             }
         });
         

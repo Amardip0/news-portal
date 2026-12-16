@@ -1,15 +1,12 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
 // Admin authentication check
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: admin-login.php");
-    exit;
-}
+$adminRow = require_admin_auth($conn, 'login.php');
 
 if (!isset($_GET['id'])) {
-    header("Location: admin-dashboard.php");
+    header("Location: dashboard.php");
     exit;
 }
 
@@ -17,19 +14,28 @@ $news_id = intval($_GET['id']);
 
 // Fetch news with author details
 $stmt = $conn->prepare("
-    SELECT n.*, a.name as author_name, a.email as author_email 
-    FROM news n 
-    LEFT JOIN authors a ON n.author_id = a.id 
+    SELECT n.*, a.name as author_name, a.email as author_email
+    FROM news n
+    LEFT JOIN authors a ON n.author_id = a.id
     WHERE n.id = ?
 ");
 $stmt->bind_param("i", $news_id);
 $stmt->execute();
-$res = $stmt->get_result();
-$news = $res->fetch_assoc();
+$news = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
 if (!$news) {
-    header("Location: admin-dashboard.php");
+    header("Location: dashboard.php");
     exit;
+}
+
+$author_published_count = 1;
+if (!empty($news['author_id'])) {
+    $ac_stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM news WHERE author_id = ? AND status = 'published'");
+    $ac_stmt->bind_param("i", $news['author_id']);
+    $ac_stmt->execute();
+    $author_published_count = (int)($ac_stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+    $ac_stmt->close();
 }
 
 // === ADMIN STATISTICS ===
@@ -76,22 +82,30 @@ $recent_comments = $recent_comments_stmt->get_result();
 
 // Handle article status update
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
-    $new_status = $_POST['status'];
-    $update_stmt = $conn->prepare("UPDATE news SET status = ?, updated_at = NOW() WHERE id = ?");
-    $update_stmt->bind_param("si", $new_status, $news_id);
-    if ($update_stmt->execute()) {
-        $news['status'] = $new_status;
-        $status_message = "Article status updated to " . ucfirst($new_status);
+    if (verify_csrf()) {
+        $new_status = $_POST['status'] ?? 'published';
+        $allowed_statuses = ['draft', 'pending', 'published', 'rejected'];
+        if (in_array($new_status, $allowed_statuses, true)) {
+            $update_stmt = $conn->prepare("UPDATE news SET status = ?, updated_at = NOW() WHERE id = ?");
+            $update_stmt->bind_param("si", $new_status, $news_id);
+            if ($update_stmt->execute()) {
+                $news['status'] = $new_status;
+                $status_message = "Article status updated to " . ucfirst($new_status);
+            }
+            $update_stmt->close();
+        }
     }
 }
 
 // Handle article deletion
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_article'])) {
-    $delete_stmt = $conn->prepare("DELETE FROM news WHERE id = ?");
-    $delete_stmt->bind_param("i", $news_id);
-    if ($delete_stmt->execute()) {
-        header("Location: admin-dashboard.php?deleted=1");
-        exit;
+    if (verify_csrf()) {
+        $delete_stmt = $conn->prepare("DELETE FROM news WHERE id = ?");
+        $delete_stmt->bind_param("i", $news_id);
+        if ($delete_stmt->execute()) {
+            header("Location: manage-news.php?deleted=1");
+            exit;
+        }
     }
 }
 
@@ -424,145 +438,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
     </style>
 </head>
 <body>
-    <!-- Admin Sidebar -->
-    <div class="admin-sidebar">
-        <!-- Logo -->
-        <div class="p-6 sidebar-logo">
-            <a href="dashboard.php" class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-xl bg-white flex items-center justify-center">
-                    <i class="fas fa-cog text-[#134E5E] text-lg"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-white">News Hub</h1>
-                    <p class="text-sm text-white/80">Admin Panel</p>
-                </div>
-            </a>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="py-4">
-            <div class="sidebar-nav">
-                <!-- Dashboard -->
-                <a href="dashboard.php" class="<?= basename($_SERVER['PHP_SELF']) == 'dashboard.php' ? 'active' : '' ?>">
-                    <i class="fas fa-tachometer-alt"></i>
-                    <span>Dashboard</span>
-                </a>
-                
-                <!-- News Management -->
-                <div class="px-6 py-2 text-xs font-semibold text-white/60 uppercase tracking-wider mt-4">
-                    News Management
-                </div>
-                <a href="add-news.php" class="<?= basename($_SERVER['PHP_SELF']) == 'add-news.php' ? 'active' : '' ?>">
-                    <i class="fas fa-plus-circle"></i>
-                    <span>Add News</span>
-                </a>
-                <a href="manage-news.php" class="<?= basename($_SERVER['PHP_SELF']) == 'manage-news.php' ? 'active' : '' ?>">
-                    <i class="fas fa-newspaper"></i>
-                    <span>Manage News</span>
-                </a>
-                <a href="approve_news.php" class="<?= basename($_SERVER['PHP_SELF']) == 'approve_news.php' ? 'active' : '' ?>">
-                    <i class="fas fa-check-circle"></i>
-                    <span>Approve News</span>
-                </a>
-                
-                <!-- Author Management -->
-                <div class="px-6 py-2 text-xs font-semibold text-white/60 uppercase tracking-wider mt-4">
-                    Author Management
-                </div>
-                <a href="manage-authors.php" class="<?= basename($_SERVER['PHP_SELF']) == 'manage-authors.php' ? 'active' : '' ?>">
-                    <i class="fas fa-users"></i>
-                    <span>Manage Authors</span>
-                </a>
-                <a href="approve_authors.php" class="<?= basename($_SERVER['PHP_SELF']) == 'approve_authors.php' ? 'active' : '' ?>">
-                    <i class="fas fa-user-check"></i>
-                    <span>Approve Authors</span>
-                </a>
-                <a href="author-details.php" class="<?= basename($_SERVER['PHP_SELF']) == 'author-details.php' ? 'active' : '' ?>">
-                    <i class="fas fa-id-card"></i>
-                    <span>Author Details</span>
-                </a>
-                
-                <!-- User Management -->
-                <div class="px-6 py-2 text-xs font-semibold text-white/60 uppercase tracking-wider mt-4">
-                    User Management
-                </div>
-                <a href="manage-users.php" class="<?= basename($_SERVER['PHP_SELF']) == 'manage-users.php' ? 'active' : '' ?>">
-                    <i class="fas fa-user-friends"></i>
-                    <span>Manage Users</span>
-                </a>
-                <a href="user-details.php" class="<?= basename($_SERVER['PHP_SELF']) == 'user-details.php' ? 'active' : '' ?>">
-                    <i class="fas fa-user-circle"></i>
-                    <span>User Details</span>
-                </a>
-                
-                <!-- Content Management -->
-                <div class="px-6 py-2 text-xs font-semibold text-white/60 uppercase tracking-wider mt-4">
-                    Content Management
-                </div>
-                <a href="manage-comments.php" class="<?= basename($_SERVER['PHP_SELF']) == 'manage-comments.php' ? 'active' : '' ?>">
-                    <i class="fas fa-comments"></i>
-                    <span>Manage Comments</span>
-                </a>
-                <a href="manage-bookmarks.php" class="<?= basename($_SERVER['PHP_SELF']) == 'manage-bookmarks.php' ? 'active' : '' ?>">
-                    <i class="fas fa-bookmark"></i>
-                    <span>Manage Bookmarks</span>
-                </a>
-                
-                <!-- Analytics & Tools -->
-                <div class="px-6 py-2 text-xs font-semibold text-white/60 uppercase tracking-wider mt-4">
-                    Analytics & Tools
-                </div>
-                <a href="analytics.php" class="<?= basename($_SERVER['PHP_SELF']) == 'analytics.php' ? 'active' : '' ?>">
-                    <i class="fas fa-chart-line"></i>
-                    <span>Analytics</span>
-                </a>
-                <a href="get_admin_details.php" class="<?= basename($_SERVER['PHP_SELF']) == 'get_admin_details.php' ? 'active' : '' ?>">
-                    <i class="fas fa-info-circle"></i>
-                    <span>Admin Details</span>
-                </a>
-                <a href="get_author_details.php" class="<?= basename($_SERVER['PHP_SELF']) == 'get_author_details.php' ? 'active' : '' ?>">
-                    <i class="fas fa-user-tie"></i>
-                    <span>Author Details API</span>
-                </a>
-                <a href="get_article_content.php" class="<?= basename($_SERVER['PHP_SELF']) == 'get_article_content.php' ? 'active' : '' ?>">
-                    <i class="fas fa-file-alt"></i>
-                    <span>Article Content API</span>
-                </a>
-                <a href="error_check.php" class="<?= basename($_SERVER['PHP_SELF']) == 'error_check.php' ? 'active' : '' ?>">
-                    <i class="fas fa-bug"></i>
-                    <span>Error Check</span>
-                </a>
-            </div>
-
-            <!-- Quick Stats -->
-            <div class="mt-8 mx-4 p-4 bg-white/10 rounded-2xl backdrop-blur-sm">
-                <h3 class="text-sm font-semibold mb-3 text-white">Quick Stats</h3>
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center text-sm">
-                        <span class="text-white/90">Total Views</span>
-                        <span class="font-bold text-white"><?= number_format($views) ?></span>
-                    </div>
-                    <div class="flex justify-between items-center text-sm">
-                        <span class="text-white/90">Engagement</span>
-                        <span class="font-bold text-white"><?= $engagement_rate ?>%</span>
-                    </div>
-                    <div class="flex justify-between items-center text-sm">
-                        <span class="text-white/90">Comments</span>
-                        <span class="font-bold text-white"><?= number_format($comment_count) ?></span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Logout with Warning -->
-            <div class="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10">
-                <a href="#" onclick="showLogoutConfirmation()" 
-                   class="flex items-center space-x-3 px-4 py-3 text-red-300 hover:bg-red-500/10 rounded-xl transition-colors">
-                    <i class="fas fa-sign-out-alt"></i>
-                    <span>Logout</span>
-                </a>
-            </div>
-        </nav>
-    </div>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
     <!-- Main Content -->
     <div class="admin-content">
@@ -582,7 +458,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                 <div class="flex items-center space-x-4">
                     <!-- Quick Actions -->
                     <div class="flex items-center space-x-3">
-                        <a href="add-news.php?edit=<?= $news_id ?>" 
+                        <a href="manage-news.php?edit_id=<?= $news_id ?>" 
                            class="btn-primary flex items-center space-x-2">
                             <i class="fas fa-edit"></i>
                             <span>Edit Article</span>
@@ -598,11 +474,11 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                     <!-- Admin Profile -->
                     <div class="flex items-center space-x-3">
                         <div class="text-right">
-                            <div class="text-white font-medium"><?= $_SESSION['admin_name'] ?? 'Administrator' ?></div>
+                            <div class="text-white font-medium"><?= e($_SESSION['admin_name'] ?? 'Administrator') ?></div>
                             <div class="text-white/70 text-sm">Admin</div>
                         </div>
                         <div class="w-10 h-10 rounded-full bg-gradient-to-br from-white to-gray-200 flex items-center justify-center text-[#134E5E] font-bold">
-                            <?= strtoupper(substr($_SESSION['admin_name'] ?? 'A', 0, 1)) ?>
+                            <?= e(strtoupper(substr($_SESSION['admin_name'] ?? 'A', 0, 1))) ?>
                         </div>
                     </div>
                 </div>
@@ -672,6 +548,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         Cancel
                     </button>
                     <form method="POST" class="flex-1">
+                        <?= csrf_field() ?>
                         <button type="submit" name="delete_article" 
                                 class="w-full px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-lg hover:shadow-lg transition-all">
                             Delete Permanently
@@ -714,8 +591,8 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                             <p class="text-sm text-gray-600">Comments</p>
                             <h3 class="text-2xl font-bold text-gray-900 mt-1"><?= number_format($comment_count) ?></h3>
                         </div>
-                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-100 to-purple-200 flex items-center justify-center">
-                            <i class="fas fa-comment text-purple-600 text-xl"></i>
+                        <div class="w-12 h-12 rounded-xl bg-[#e8f5e9] flex items-center justify-center">
+                            <i class="fas fa-comment text-[#134E5E] text-xl"></i>
                         </div>
                     </div>
                 </div>
@@ -742,13 +619,14 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         <!-- Status Update Form -->
                         <div class="mb-6 p-4 bg-gray-50 rounded-xl">
                             <form method="POST" class="flex items-center space-x-4">
+                                <?= csrf_field() ?>
                                 <div class="flex-1">
                                     <label class="block text-sm font-medium text-gray-700 mb-2">Update Article Status</label>
                                     <select name="status" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#71B280] focus:border-transparent">
                                         <option value="draft" <?= $news['status'] == 'draft' ? 'selected' : '' ?>>Draft</option>
                                         <option value="pending" <?= $news['status'] == 'pending' ? 'selected' : '' ?>>Pending Review</option>
                                         <option value="published" <?= $news['status'] == 'published' ? 'selected' : '' ?>>Published</option>
-                                        <option value="archived" <?= $news['status'] == 'archived' ? 'selected' : '' ?>>Archived</option>
+                                        <option value="rejected" <?= $news['status'] == 'rejected' ? 'selected' : '' ?>>Rejected</option>
                                     </select>
                                 </div>
                                 <button type="submit" name="update_status" class="btn-primary mt-2">
@@ -801,12 +679,8 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         </div>
 
                         <!-- Featured Image -->
-                        <?php if (!empty($news['image'])): 
-                            $image_path = $news['image'];
-                            if (strpos($image_path, '/') !== 0) {
-                                $image_path = '/' . $image_path;
-                            }
-                            $image_path = preg_replace('#/+#', '/', $image_path);
+                        <?php if (!empty($news['image'])):
+                            $image_path = resolve_media_url($news['image']);
                         ?>
                             <div class="mb-8 rounded-xl overflow-hidden border border-gray-200">
                                 <img src="<?= htmlspecialchars($image_path) ?>"
@@ -850,7 +724,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         <div class="mt-8 pt-6 border-t border-gray-100">
                             <h3 class="text-lg font-semibold text-gray-800 mb-4">Quick Actions</h3>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <a href="add-news.php?edit=<?= $news_id ?>" 
+                                <a href="manage-news.php?edit_id=<?= $news_id ?>" 
                                    class="flex items-center justify-center space-x-2 px-4 py-3 bg-blue-50 text-blue-700 rounded-xl hover:bg-blue-100 transition-colors">
                                     <i class="fas fa-edit"></i>
                                     <span>Edit Article</span>
@@ -1012,14 +886,16 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                                 
                                 <div class="flex items-center text-sm text-gray-600">
                                     <i class="fas fa-newspaper mr-2 w-5"></i>
-                                    <span><?= rand(5, 50) ?> articles published</span>
+                                    <span><?= (int)$author_published_count ?> articles published</span>
                                 </div>
                             </div>
                             
-                            <a href="author-details.php?id=<?= $news['author_id'] ?? '' ?>" 
+                            <?php if (!empty($news['author_id'])): ?>
+                            <a href="author-details.php?id=<?= (int)$news['author_id'] ?>" 
                                class="block text-center mt-4 px-4 py-2 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition-colors">
                                 View Author Profile
                             </a>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -1054,8 +930,8 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                             <?php endif; ?>
                             
                             <div class="flex items-start">
-                                <div class="flex-shrink-0 w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center">
-                                    <i class="fas fa-eye text-purple-600 text-sm"></i>
+                                <div class="flex-shrink-0 w-8 h-8 rounded-full bg-[#e8f5e9] flex items-center justify-center">
+                                    <i class="fas fa-eye text-[#134E5E] text-sm"></i>
                                 </div>
                                 <div class="ml-4">
                                     <div class="font-medium text-gray-900">Views Milestone</div>
@@ -1072,9 +948,13 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         <div class="space-y-3">
                             <div>
                                 <label class="block text-sm font-medium mb-1 text-white/90">Article URL</label>
+                                <?php
+                                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
+                                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                                ?>
                                 <div class="flex">
                                     <input type="text" 
-                                           value="<?= htmlspecialchars("https://" . $_SERVER['HTTP_HOST'] . "/view-news.php?id=" . $news_id) ?>"
+                                           value="<?= e($scheme . $host . app_url('view-news.php?id=' . $news_id)) ?>"
                                            class="flex-1 px-3 py-2 bg-white/10 border border-white/20 rounded-l-lg text-sm text-white"
                                            readonly>
                                     <button onclick="copyToClipboard(this.previousElementSibling.value)"
@@ -1088,7 +968,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                                 <label class="block text-sm font-medium mb-1 text-white/90">Admin URL</label>
                                 <div class="flex">
                                     <input type="text" 
-                                           value="<?= htmlspecialchars("https://" . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']) ?>"
+                                           value="<?= e($scheme . $host . ($_SERVER['REQUEST_URI'] ?? '')) ?>"
                                            class="flex-1 px-3 py-2 bg-white/10 border border-white/20 rounded-l-lg text-sm text-white"
                                            readonly>
                                     <button onclick="copyToClipboard(this.previousElementSibling.value)"
@@ -1184,31 +1064,51 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
         }
 
         // Comment management functions
+        const ADMIN_CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
+
         async function approveComment(commentId) {
-            if (confirm('Approve this comment?')) {
-                try {
-                    const response = await fetch(`manage-comments.php?approve=${commentId}`);
-                    if (response.ok) {
-                        showToast('Comment approved!', 'success');
-                        setTimeout(() => location.reload(), 1000);
-                    }
-                } catch (error) {
-                    showToast('Error approving comment', 'error');
+            if (!confirm('Approve this comment?')) return;
+            try {
+                const response = await fetch('manage-comments.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRF-Token': ADMIN_CSRF_TOKEN
+                    },
+                    body: `ajax=1&action=approve&comment_id=${encodeURIComponent(commentId)}&csrf_token=${encodeURIComponent(ADMIN_CSRF_TOKEN)}`
+                });
+                const res = await response.json();
+                if (res.success) {
+                    showToast('Comment approved!', 'success');
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast(res.message || 'Error approving comment', 'error');
                 }
+            } catch (error) {
+                showToast('Error approving comment', 'error');
             }
         }
 
         async function deleteComment(commentId) {
-            if (confirm('Delete this comment?')) {
-                try {
-                    const response = await fetch(`manage-comments.php?delete=${commentId}`);
-                    if (response.ok) {
-                        showToast('Comment deleted!', 'success');
-                        setTimeout(() => location.reload(), 1000);
-                    }
-                } catch (error) {
-                    showToast('Error deleting comment', 'error');
+            if (!confirm('Delete this comment?')) return;
+            try {
+                const response = await fetch('manage-comments.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRF-Token': ADMIN_CSRF_TOKEN
+                    },
+                    body: `ajax=1&action=delete&comment_id=${encodeURIComponent(commentId)}&csrf_token=${encodeURIComponent(ADMIN_CSRF_TOKEN)}`
+                });
+                const res = await response.json();
+                if (res.success) {
+                    showToast('Comment deleted!', 'success');
+                    setTimeout(() => location.reload(), 800);
+                } else {
+                    showToast(res.message || 'Error deleting comment', 'error');
                 }
+            } catch (error) {
+                showToast('Error deleting comment', 'error');
             }
         }
 

@@ -1,52 +1,98 @@
 <?php
 session_start();
-require 'config.php';
+require_once __DIR__ . '/../config/database.php';
 
 // Check if user is admin
-if(!isset($_SESSION['admin'])) {
-    header("Location: login.php");
-    exit;
+$adminRow = require_admin_auth($conn, 'login.php', ($_GET['ajax'] ?? '') === 'get_author');
+
+if (($_GET['ajax'] ?? '') === 'get_author') {
+    $id = (int)($_GET['id'] ?? 0);
+    if ($id <= 0) {
+        json_response(['error' => 'Missing ID'], 400);
+    }
+    $gstmt = $conn->prepare("SELECT id, name, email, phone, author_bio, expertise, author_status FROM authors WHERE id = ?");
+    $gstmt->bind_param("i", $id);
+    $gstmt->execute();
+    $gres = $gstmt->get_result();
+    if ($grow = $gres->fetch_assoc()) {
+        $gstmt->close();
+        json_response($grow);
+    }
+    $gstmt->close();
+    json_response(['error' => 'Not found'], 404);
 }
 
 $message = '';
 $error = '';
 
 // Handle Add New Author
-if (isset($_POST['add_author'])) {
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $phone = trim($_POST['phone'] ?? '');
-    $bio = trim($_POST['bio'] ?? '');
-    $expertise = trim($_POST['expertise'] ?? 'General');
-   $status = 'approved';
-
-    
-    // Validate
-    if(empty($name) || empty($email)) {
-        $error = "Name and email are required!";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_author'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        // Check if email already exists
-        $check_stmt = $conn->prepare("SELECT id FROM authors WHERE email = ?");
-        $check_stmt->bind_param("s", $email);
-        $check_stmt->execute();
-        $check_result = $check_stmt->get_result();
-        
-        if ($check_result->num_rows > 0) {
-            $error = "Author with this email already exists!";
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $phone = trim($_POST['phone'] ?? '');
+        $bio = trim($_POST['bio'] ?? '');
+        $expertise = trim($_POST['expertise'] ?? 'General');
+        $allowed_statuses = ['active', 'approved', 'inactive', 'pending', 'rejected'];
+        $status = in_array($_POST['status'] ?? '', $allowed_statuses, true) ? $_POST['status'] : 'approved';
+
+        if (empty($name) || empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $error = "Valid name and email are required!";
         } else {
-            // Generate a random password
-            $temp_password = bin2hex(random_bytes(4)); // 8 character password
-            $hashed_password = password_hash($temp_password, PASSWORD_DEFAULT);
-            
-            // Insert author
-            $stmt = $conn->prepare("INSERT INTO authors (name, email, phone, author_bio, expertise, password, author_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
-            $stmt->bind_param("sssssss", $name, $email, $phone, $bio, $expertise, $hashed_password, $status);
-            
-            if ($stmt->execute()) {
-                $author_id = $stmt->insert_id;
-                $message = "Author added successfully! Temporary password: <strong>$temp_password</strong>";
+            $check_stmt = $conn->prepare("SELECT id FROM authors WHERE email = ?");
+            $check_stmt->bind_param("s", $email);
+            $check_stmt->execute();
+            if ($check_stmt->get_result()->num_rows > 0) {
+                $error = "Author with this email already exists!";
             } else {
-                $error = "Error adding author: " . $conn->error;
+                $temp_password = bin2hex(random_bytes(4));
+                $hashed_password = password_hash($temp_password, PASSWORD_DEFAULT);
+
+                $stmt = $conn->prepare("INSERT INTO authors (name, email, phone, author_bio, expertise, password, author_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
+                $stmt->bind_param("sssssss", $name, $email, $phone, $bio, $expertise, $hashed_password, $status);
+
+                if ($stmt->execute()) {
+                    $message = "Author added successfully! Temporary password: " . $temp_password;
+                } else {
+                    $error = "Error adding author: " . $conn->error;
+                }
+                $stmt->close();
+            }
+            $check_stmt->close();
+        }
+    }
+}
+
+// Handle Update Author
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_author'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
+    } else {
+        $id = (int)($_POST['author_id'] ?? 0);
+        $name = trim($_POST['name'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $phone = trim($_POST['phone'] ?? '');
+        $bio = trim($_POST['bio'] ?? '');
+        $expertise = trim($_POST['expertise'] ?? 'General');
+        $allowed_statuses = ['active', 'approved', 'inactive', 'pending', 'rejected'];
+        $status = in_array($_POST['status'] ?? '', $allowed_statuses, true) ? $_POST['status'] : 'approved';
+
+        $check_stmt = $conn->prepare("SELECT id FROM authors WHERE email = ? AND id != ?");
+        $check_stmt->bind_param("si", $email, $id);
+        $check_stmt->execute();
+
+        if ($check_stmt->get_result()->num_rows > 0) {
+            $error = "Another author already has this email!";
+        } else {
+            $stmt = $conn->prepare("UPDATE authors SET name = ?, email = ?, phone = ?, author_bio = ?, expertise = ?, author_status = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("ssssssi", $name, $email, $phone, $bio, $expertise, $status, $id);
+
+            if ($stmt->execute()) {
+                $message = "Author updated successfully!";
+            } else {
+                $error = "Error updating author: " . $conn->error;
             }
             $stmt->close();
         }
@@ -54,138 +100,108 @@ if (isset($_POST['add_author'])) {
     }
 }
 
-// Handle Update Author
-if (isset($_POST['update_author'])) {
-    $id = $_POST['author_id'];
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $phone = trim($_POST['phone'] ?? '');
-    $bio = trim($_POST['bio'] ?? '');
-    $expertise = trim($_POST['expertise'] ?? 'General');
-    $status = $_POST['status'] ?? 'approved';
-
-    
-    // Check if email exists for other authors
-    $check_stmt = $conn->prepare("SELECT id FROM authors WHERE email = ? AND id != ?");
-    $check_stmt->bind_param("si", $email, $id);
-    $check_stmt->execute();
-    $check_result = $check_stmt->get_result();
-    
-    if ($check_result->num_rows > 0) {
-        $error = "Another author already has this email!";
-    } else {
-        $stmt = $conn->prepare("UPDATE authors SET name = ?, email = ?, phone = ?, author_bio = ?, expertise = ?, author_status = ?, updated_at = NOW() WHERE id = ?");
-        $stmt->bind_param("ssssssi", $name, $email, $phone, $bio, $expertise, $status, $id);
-        
-        if ($stmt->execute()) {
-            $message = "Author updated successfully!";
-        } else {
-            $error = "Error updating author: " . $conn->error;
-        }
-        $stmt->close();
-    }
-    $check_stmt->close();
-}
-
-// Handle Delete Author
+// Handle Delete Author (CSRF protected)
 if (isset($_GET['delete'])) {
-    $id = intval($_GET['delete']);
-    
-    // Check if author has any news/articles
-    $check_news = $conn->prepare("SELECT COUNT(*) as news_count FROM news WHERE author_id = ?");
-    $check_news->bind_param("i", $id);
-    $check_news->execute();
-    $result = $check_news->get_result();
-    $row = $result->fetch_assoc();
-    
-    if ($row['news_count'] > 0) {
-        $error = "Cannot delete author. Author has " . $row['news_count'] . " news articles. Please reassign or delete articles first.";
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        $stmt = $conn->prepare("DELETE FROM authors WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        
-        if ($stmt->execute()) {
-            $message = "Author deleted successfully!";
+        $id = intval($_GET['delete']);
+        $check_news = $conn->prepare("SELECT COUNT(*) as news_count FROM news WHERE author_id = ?");
+        $check_news->bind_param("i", $id);
+        $check_news->execute();
+        $row = $check_news->get_result()->fetch_assoc();
+        $check_news->close();
+
+        if (($row['news_count'] ?? 0) > 0) {
+            $error = "Cannot delete author. Author has " . (int)$row['news_count'] . " news articles. Please reassign or delete articles first.";
         } else {
-            $error = "Error deleting author: " . $conn->error;
+            $stmt = $conn->prepare("DELETE FROM authors WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            if ($stmt->execute()) {
+                $message = "Author deleted successfully!";
+            } else {
+                $error = "Error deleting author: " . $conn->error;
+            }
+            $stmt->close();
         }
-        $stmt->close();
     }
-    $check_news->close();
 }
 
 // Handle Reset Password
-if (isset($_POST['reset_password'])) {
-    $id = $_POST['author_id'];
-    
-    // Generate new random password
-    $new_password = bin2hex(random_bytes(4)); // 8 character password
-    $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-    
-    $stmt = $conn->prepare("UPDATE authors SET password = ?, updated_at = NOW() WHERE id = ?");
-    $stmt->bind_param("si", $hashed_password, $id);
-    
-    if ($stmt->execute()) {
-        $message = "Password reset successfully! New password: <strong>$new_password</strong>";
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reset_password'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
     } else {
-        $error = "Error resetting password: " . $conn->error;
+        $id = (int)($_POST['author_id'] ?? 0);
+        $new_password = bin2hex(random_bytes(4));
+        $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+
+        $stmt = $conn->prepare("UPDATE authors SET password = ?, updated_at = NOW() WHERE id = ?");
+        $stmt->bind_param("si", $hashed_password, $id);
+        if ($stmt->execute()) {
+            $message = "Password reset successfully! New password: " . $new_password;
+        } else {
+            $error = "Error resetting password: " . $conn->error;
+        }
+        $stmt->close();
     }
-    $stmt->close();
 }
 
 // Handle Bulk Actions
-if (isset($_POST['bulk_action'])) {
-    $bulk_action = $_POST['bulk_action'];
-    $author_ids = $_POST['author_ids'] ?? [];
-    
-    if (!empty($author_ids)) {
-        $ids = implode(',', array_map('intval', $author_ids));
-        
-        switch($bulk_action) {
-            case 'activate':
-                $conn->query("UPDATE authors SET author_status = 'active', updated_at = NOW() WHERE id IN ($ids)");
-                $message = count($author_ids) . " author(s) activated successfully!";
-                break;
-            case 'deactivate':
-                $conn->query("UPDATE authors SET author_status = 'inactive', updated_at = NOW() WHERE id IN ($ids)");
-                $message = count($author_ids) . " author(s) deactivated successfully!";
-                break;
-            case 'delete':
-                // Check if any author has news
-                $check_news = $conn->query("SELECT COUNT(*) as count FROM news WHERE author_id IN ($ids)");
-                $row = $check_news->fetch_assoc();
-                
-                if ($row['count'] > 0) {
-                    $error = "Cannot delete authors with news articles. Please reassign or delete articles first.";
-                } else {
-                    $conn->query("DELETE FROM authors WHERE id IN ($ids)");
-                    $message = count($author_ids) . " author(s) deleted successfully!";
-                }
-                break;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
+    if (!verify_csrf()) {
+        $error = "Security check failed. Please refresh and try again.";
+    } else {
+        $bulk_action = $_POST['bulk_action'];
+        $raw_ids = $_POST['author_ids'] ?? [];
+        $author_ids = is_array($raw_ids) ? array_values(array_filter(array_map('intval', $raw_ids))) : [];
+
+        if (!empty($author_ids)) {
+            $ids = implode(',', $author_ids);
+            switch ($bulk_action) {
+                case 'activate':
+                    $conn->query("UPDATE authors SET author_status = 'active', updated_at = NOW() WHERE id IN ($ids)");
+                    $message = count($author_ids) . " author(s) activated successfully!";
+                    break;
+                case 'deactivate':
+                    $conn->query("UPDATE authors SET author_status = 'inactive', updated_at = NOW() WHERE id IN ($ids)");
+                    $message = count($author_ids) . " author(s) deactivated successfully!";
+                    break;
+                case 'delete':
+                    $check_news = $conn->query("SELECT COUNT(*) as count FROM news WHERE author_id IN ($ids)");
+                    $row = $check_news->fetch_assoc();
+                    if (($row['count'] ?? 0) > 0) {
+                        $error = "Cannot delete authors with news articles. Please reassign or delete articles first.";
+                    } else {
+                        $conn->query("DELETE FROM authors WHERE id IN ($ids)");
+                        $message = count($author_ids) . " author(s) deleted successfully!";
+                    }
+                    break;
+            }
         }
     }
 }
 
 // Fetch all authors with their news count
 $authors_query = "
-    SELECT a.*, 
+    SELECT a.*,
            COUNT(n.id) as news_count,
            (SELECT COUNT(*) FROM news WHERE author_id = a.id AND status = 'published') as published_count,
            (SELECT COUNT(*) FROM news WHERE author_id = a.id AND status = 'draft') as draft_count
-    FROM authors a 
-    LEFT JOIN news n ON a.id = n.author_id 
-    GROUP BY a.id 
+    FROM authors a
+    LEFT JOIN news n ON a.id = n.author_id
+    GROUP BY a.id
     ORDER BY a.created_at DESC
 ";
 $authors_result = $conn->query($authors_query);
 
-// Get statistics
-$total_authors = $conn->query("SELECT COUNT(*) as count FROM authors")->fetch_assoc()['count'];
-$active_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE author_status = 'active'")->fetch_assoc()['count'];
-$inactive_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE author_status = 'inactive'")->fetch_assoc()['count'];
-$pending_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE author_status = 'pending'")->fetch_assoc()['count'];
-$rejected_authors = $conn->query("SELECT COUNT(*) as count FROM authors WHERE author_status = 'rejected'")->fetch_assoc()['count'];
-$total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()['count'];
+// Get statistics (count both 'active' and 'approved' as active)
+$total_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors")->fetch_assoc()['count'] ?? 0);
+$active_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) IN ('active', 'approved')")->fetch_assoc()['count'] ?? 0);
+$inactive_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'inactive'")->fetch_assoc()['count'] ?? 0);
+$pending_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'pending'")->fetch_assoc()['count'] ?? 0);
+$rejected_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'rejected'")->fetch_assoc()['count'] ?? 0);
+$total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()['count'] ?? 0);
 ?>
 
 <!DOCTYPE html>
@@ -912,74 +928,7 @@ $total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()[
 </head>
 <body>
 
-<!-- Mobile Menu Button -->
-<button class="mobile-menu-btn" onclick="toggleSidebar()" style="display: none;">
-    <i class="fas fa-bars"></i>
-</button>
-
-<!-- Sidebar -->
-<div class="sidebar" id="sidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-leaf"></i> News Admin</h2>
-        <p>Author Management</p>
-    </div>
-    
-    <nav class="sidebar-nav">
-        <a href="dashboard.php">
-            <i class="fas fa-tachometer-alt"></i>
-            <span>Dashboard</span>
-        </a>
-        
-        <a href="manage-authors.php" class="active">
-            <i class="fas fa-users"></i>
-            <span>Manage Authors</span>
-        </a>
-        
-        <a href="author-details.php?id=1">
-            <i class="fas fa-user-circle"></i>
-            <span>Author Details</span>
-        </a>
-        
-        <a href="approve_authors.php">
-            <i class="fas fa-user-check"></i>
-            <span>Approve Authors</span>
-        </a>
-        
-        <a href="manage-news.php">
-            <i class="fas fa-newspaper"></i>
-            <span>Manage News</span>
-        </a>
-        
-        <a href="manage-categories.php">
-            <i class="fas fa-tags"></i>
-            <span>Categories</span>
-        </a>
-        
-        <a href="logout.php" style="margin-top: 20px; color: #ff6b6b;">
-            <i class="fas fa-sign-out-alt"></i>
-            <span>Logout</span>
-        </a>
-    </nav>
-    
-    <div class="sidebar-stats">
-        <div class="stat-item">
-            <span>Total Authors:</span>
-            <span style="color: var(--light-green); font-weight: bold;"><?= $total_authors ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Active:</span>
-            <span style="color: var(--success); font-weight: bold;"><?= $active_authors ?></span>
-        </div>
-        <div class="stat-item">
-            <span>Pending:</span>
-            <span style="color: var(--warning); font-weight: bold;"><?= $pending_authors ?></span>
-        </div>
-    </div>
-    
-    <div class="sidebar-footer">
-        <p>© 2026 News Admin</p>
-    </div>
-</div>
+<?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
 <!-- Main Content -->
 <div class="main-content">
@@ -1000,14 +949,14 @@ $total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()[
     <?php if($message): ?>
         <div class="alert alert-success">
             <i class="fas fa-check-circle"></i>
-            <?= $message ?>
+            <?= e($message) ?>
         </div>
     <?php endif; ?>
     
     <?php if($error): ?>
         <div class="alert alert-error">
             <i class="fas fa-exclamation-circle"></i>
-            <?= $error ?>
+            <?= e($error) ?>
         </div>
     <?php endif; ?>
 
@@ -1212,6 +1161,7 @@ $total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()[
             </button>
         </div>
         <form method="POST" id="authorForm">
+            <?= csrf_field() ?>
             <input type="hidden" name="author_id" id="author_id">
             <div class="modal-body">
                 <div style="margin-bottom: 15px;">
@@ -1281,6 +1231,7 @@ $total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()[
 <div class="modal-overlay" id="resetModal">
     <div class="modal-content" style="max-width: 500px;">
         <form method="POST" id="resetForm">
+            <?= csrf_field() ?>
             <div class="modal-header" style="background: var(--warning);">
                 <h3><i class="fas fa-key"></i> Reset Password</h3>
                 <button type="button" class="modal-close" onclick="closeResetModal()">
@@ -1349,28 +1300,12 @@ $total_news = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()[
 
 <!-- Bulk Action Form -->
 <form method="POST" id="bulkForm" style="display: none;">
+    <?= csrf_field() ?>
     <input type="hidden" name="bulk_action" id="bulk_action">
     <div id="bulk_author_ids"></div>
 </form>
 
 <script>
-// Toggle sidebar on mobile
-function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    sidebar.classList.toggle('active');
-}
-
-// Check screen size for mobile menu
-function checkMobile() {
-    const mobileBtn = document.querySelector('.mobile-menu-btn');
-    if(window.innerWidth <= 768) {
-        mobileBtn.style.display = 'flex';
-    } else {
-        mobileBtn.style.display = 'none';
-        document.getElementById('sidebar').classList.remove('active');
-    }
-}
-
 // Modal functions
 function openAddModal() {
     document.getElementById('modalTitle').innerHTML = '<i class="fas fa-user-plus"></i> Add New Author';
@@ -1388,14 +1323,17 @@ function openAddModal() {
 }
 
 function editAuthor(id) {
-    // Create AJAX request to get author data
     const xhr = new XMLHttpRequest();
-    xhr.open('GET', 'get_author.php?id=' + id, true);
+    xhr.open('GET', 'manage-authors.php?ajax=get_author&id=' + encodeURIComponent(id), true);
     xhr.onload = function() {
         if (this.status === 200) {
             try {
                 const data = JSON.parse(this.responseText);
-                
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+
                 document.getElementById('modalTitle').innerHTML = '<i class="fas fa-edit"></i> Edit Author';
                 document.getElementById('submitButtonText').textContent = 'Update Author';
                 document.getElementById('authorForm').action = '';
@@ -1408,14 +1346,6 @@ function editAuthor(id) {
                 document.getElementById('status').value = data.author_status || 'active';
                 document.getElementById('passwordNote').style.display = 'none';
                 document.getElementById('authorModal').style.display = 'flex';
-                
-                // Change form action for update
-                const form = document.getElementById('authorForm');
-                const hiddenInput = document.createElement('input');
-                hiddenInput.type = 'hidden';
-                hiddenInput.name = 'update_author';
-                hiddenInput.value = '1';
-                form.appendChild(hiddenInput);
             } catch (e) {
                 alert('Error loading author data');
                 console.error(e);
@@ -1433,7 +1363,7 @@ function resetPassword(id, name) {
 
 function deleteAuthor(id, name) {
     document.getElementById('delete_author_name').textContent = name;
-    document.getElementById('deleteLink').href = '?delete=' + id;
+    document.getElementById('deleteLink').href = '?delete=' + encodeURIComponent(id) + '&csrf=' + <?= json_encode(csrf_token()) ?>;
     document.getElementById('deleteModal').style.display = 'flex';
 }
 
