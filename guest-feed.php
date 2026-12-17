@@ -1,5 +1,11 @@
 <?php
+session_start();
 require_once __DIR__ . '/config/database.php';
+
+// Persistent anti-refresh / anti-incognito guest quota & deterministic feed seed
+$guest_state = nh_guest_get_state($conn);
+$guest_feed_seed = (int)$guest_state['feed_seed'];
+$guest_preview_limit = GUEST_FEED_PREVIEW_LIMIT;
 
 // Initialize all variables first
 $selected_category = isset($_GET['cat']) ? $_GET['cat'] : '';
@@ -38,9 +44,9 @@ try {
         $types .= 'sss';
     }
 
-    // Build query
+    // Deterministic seeded preview so F5 / hard-refresh does not keep feeding new random articles
     $query = "SELECT * FROM news WHERE " . implode(" AND ", $where_conditions);
-    $query .= " ORDER BY RAND() LIMIT 5";
+    $query .= " ORDER BY RAND(" . $guest_feed_seed . ") LIMIT " . $guest_preview_limit;
 
     // Prepare and execute the query
     if (!empty($params)) {
@@ -90,7 +96,7 @@ if ($is_ajax) {
     $news_data = [];
     if ($news_res) {
         while ($news = $news_res->fetch_assoc()) {
-            $img = !empty($news['image']) ? resolve_media_url($news['image']) : '';
+            $img = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
             $news_data[] = [
                 'id'       => (int)$news['id'],
                 'title'    => $news['title'],
@@ -103,10 +109,12 @@ if ($is_ajax) {
     }
 
     json_response([
-        'news'       => $news_data,
-        'count'      => count($news_data),
-        'total_news' => (int)$total_news,
-        'today_news' => (int)$today_news,
+        'news'            => $news_data,
+        'count'           => count($news_data),
+        'total_news'      => (int)$total_news,
+        'today_news'      => (int)$today_news,
+        'guest_remaining' => (int)$guest_state['remaining'],
+        'guest_max'       => (int)$guest_state['max'],
     ]);
 }
 ?>
@@ -119,6 +127,7 @@ if ($is_ajax) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NewsHub - Read News Without Login</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <?php include_once __DIR__ . '/includes/theme-motion.php'; ?>
     <style>
         * {
             margin: 0;
@@ -1064,6 +1073,19 @@ if ($is_ajax) {
             <p>Experience news in a fresh, nature-inspired environment with our Forest Green theme.</p>
         </div>
 -->
+        <!-- Guest Quota Status -->
+        <div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,0.1);border:1px solid rgba(156,203,134,0.35);color:#ffffff;">
+            <div style="font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:#9CCB86;font-weight:700;margin-bottom:4px;">
+                <i class="fas fa-shield-alt"></i> Guest Reading Pass
+            </div>
+            <div style="font-size:1.05rem;font-weight:800;">
+                <?= (int)$guest_state['count'] ?> / <?= (int)$guest_state['max'] ?> Articles Read
+            </div>
+            <div style="font-size:.82rem;opacity:.88;margin-top:4px;">
+                <?= $guest_state['limit_reached'] ? 'Free limit reached — Sign in to continue.' : ((int)$guest_state['remaining'] . ' free articles left (24h window)') ?>
+            </div>
+        </div>
+
         <!-- Login Buttons -->
         <div class="auth-buttons">
             <button class="btn-login" onclick="window.location.href='user/login.php'">
@@ -1095,13 +1117,30 @@ if ($is_ajax) {
                 <?php
                 $count = $news_res ? $news_res->num_rows : 0;
                 if (!empty($search_query) || ($selected_category && $selected_category !== 'All' && $selected_category !== '')) {
-                    echo $count . " article" . ($count != 1 ? 's' : '') . " found";
+                    echo $count . " preview article" . ($count != 1 ? 's' : '') . " &bull; " . (int)$guest_state['remaining'] . "/" . (int)$guest_state['max'] . " free reads left";
                 } else {
-                    echo "Showing " . $count . " of " . $total_news . " articles";
+                    echo "Guest Preview (" . $count . " locked cards) &bull; " . (int)$guest_state['remaining'] . "/" . (int)$guest_state['max'] . " free reads left";
                 }
                 ?>   
             </div>
         </div>
+
+        <?php if ($guest_state['limit_reached']): ?>
+            <div style="background:linear-gradient(135deg,#07222b 0%,#134E5E 100%);color:#fff;padding:18px 22px;border-radius:14px;margin-bottom:22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;box-shadow:0 10px 25px rgba(19,78,94,0.18);">
+                <div>
+                    <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;">
+                        <i class="fas fa-lock" style="color:#9CCB86;margin-right:8px;"></i>15/15 Free Guest Articles Reached
+                    </div>
+                    <div style="font-size:.9rem;opacity:.9;">
+                        You have completed your 15 free article reads for this 24-hour window. Log in or create a free account for unlimited access.
+                    </div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="user/login.php" style="background:#71B280;color:#07222b;padding:10px 18px;border-radius:10px;font-weight:700;text-decoration:none;">Sign In</a>
+                    <a href="user/register.php" style="background:rgba(255,255,255,0.16);color:#fff;padding:10px 18px;border-radius:10px;font-weight:700;text-decoration:none;border:1px solid rgba(255,255,255,0.28);">Create Free Account</a>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <!-- Search Box with Live Search -->
         <div class="search-container">
@@ -1164,21 +1203,13 @@ if ($is_ajax) {
             ?>
                     <div class="article-card">
                         <div class="article-image">
-                            <?php if (!empty($news['image'])):
-                                $image_path = $news['image'];
-                                if (strpos($image_path, '/') !== 0) {
-                                    $image_path = '/' . $image_path;
-                                }
-                                $image_path = preg_replace('#/+#', '/', $image_path);
+                            <?php
+                                $image_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
+                                $fallback_svg = app_url('assets/images/news-fallback.svg');
                             ?>
-                                <img src="<?= htmlspecialchars($image_path) ?>"
-                                    alt="<?= htmlspecialchars($news['title']) ?>"
-                                    onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\"><rect width=\"400\" height=\"200\" fill=\"%23e8f5e9\"/><text x=\"50%\" y=\"50%\" font-family=\"Arial\" font-size=\"18\" fill=\"%2371b280\" text-anchor=\"middle\" dy=\".3em\"><?= htmlspecialchars(substr($news['title'], 0, 30)) ?></text></svg>'">
-                            <?php else: ?>
-                                <div style="width: 100%; height: 100%; background: linear-gradient(135deg, #e8f5e9 0%, #f0f7f1 100%); display: flex; align-items: center; justify-content: center;">
-                                    <span style="color: #71b280; font-size: 16px; font-weight: bold;">No Image Available</span>
-                                </div>
-                            <?php endif; ?>
+                            <img src="<?= htmlspecialchars($image_path) ?>"
+                                alt="<?= htmlspecialchars($news['title']) ?>"
+                                onerror="this.onerror=null; this.src='<?= htmlspecialchars($fallback_svg) ?>';">
                             <div class="article-category"><?= htmlspecialchars(strtoupper($news['category'])) ?></div>
                         </div>
 
@@ -1192,7 +1223,7 @@ if ($is_ajax) {
 
                             <p class="article-excerpt"><?= htmlspecialchars(substr($news['content'], 0, 150)) ?>...</p>
 
-                            <a href="view-news.php?id=<?= $news['id'] ?>" class="read-more">
+                            <a href="article.php?id=<?= $news['id'] ?>" class="read-more">
                                 Read More
                                 <i class="fas fa-arrow-right"></i>
                             </a>
@@ -1432,7 +1463,7 @@ if ($is_ajax) {
         }
 
         function selectSearchResult(id) {
-            window.location.href = `view-news.php?id=${encodeURIComponent(id)}`;
+            window.location.href = `article.php?id=${encodeURIComponent(id)}`;
         }
 
         function loadNews(searchQuery = '', category = '') {
@@ -1522,11 +1553,12 @@ if ($is_ajax) {
 
             let html = '';
             data.news.forEach((item) => {
-                const imageUrl = item.image ? escapeGuestHtml(item.image) : '';
+                const imageUrl = item.image ? escapeGuestHtml(item.image) : <?= json_encode(app_url('assets/images/news-fallback.svg')) ?>;
+                const fallbackSvg = <?= json_encode(app_url('assets/images/news-fallback.svg')) ?>;
                 html += `
                     <div class="article-card">
                         <div class="article-image">
-                            ${imageUrl ? `<img src="${imageUrl}" alt="${escapeGuestHtml(item.title)}" onerror="this.style.display='none';">` : '<div style="width: 100%; height: 100%; background: linear-gradient(135deg, #e8f5e9 0%, #f0f7f1 100%); display: flex; align-items: center; justify-content: center;"><span style="color: #71b280; font-size: 16px; font-weight: bold;">No Image Available</span></div>'}
+                            <img src="${imageUrl}" alt="${escapeGuestHtml(item.title)}" onerror="this.onerror=null; this.src='${fallbackSvg}';">
                             <div class="article-category">${escapeGuestHtml(item.category)}</div>
                         </div>
                         
@@ -1540,7 +1572,7 @@ if ($is_ajax) {
                             
                             <p class="article-excerpt">${escapeGuestHtml(item.content)}</p>
                             
-                            <a href="view-news.php?id=${encodeURIComponent(item.id)}" class="read-more">
+                            <a href="article.php?id=${encodeURIComponent(item.id)}" class="read-more">
                                 Read More
                                 <i class="fas fa-arrow-right"></i>
                             </a>
@@ -1567,9 +1599,9 @@ if ($is_ajax) {
             }
 
             if (searchQuery || category) {
-                articlesCount.textContent = `${data.count} article${data.count !== 1 ? 's' : ''} found`;
+                articlesCount.textContent = `${data.count} preview article${data.count !== 1 ? 's' : ''} • ${data.guest_remaining}/${data.guest_max} free reads left`;
             } else {
-                articlesCount.textContent = `Showing ${data.count} of ${data.total_news} articles`;
+                articlesCount.textContent = `Guest Preview (${data.count} locked cards) • ${data.guest_remaining}/${data.guest_max} free reads left`;
             }
 
             if (mainStats) {
@@ -1615,7 +1647,7 @@ if ($is_ajax) {
                     </div>
                     <div class="stat-item">
                         <span class="stat-label">Free Access</span>
-                        <span class="stat-value">25 Articles</span>
+                        <span class="stat-value">15 Articles</span>
                     </div>
                 `;
             }
@@ -1627,5 +1659,6 @@ if ($is_ajax) {
             loadNews('', currentCategory);
         }
     </script>
+    <?php include_once __DIR__ . '/includes/staff-shortcut.php'; ?>
 </body>
 </html> 

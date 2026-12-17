@@ -77,19 +77,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $insert_cat->execute();
                 }
 
+                $submit_action = $_POST['submit_action'] ?? 'submit';
+                $next_status = $article['status'];
+                if ($submit_action === 'draft') {
+                    $next_status = 'draft';
+                } elseif (in_array($article['status'], ['draft', 'rejected'], true)) {
+                    $next_status = 'pending';
+                }
+
                 $stmt = $conn->prepare("
                     UPDATE news SET
                     title = ?,
                     content = ?,
                     category = ?,
                     image = ?,
+                    status = ?,
                     updated_at = NOW()
                     WHERE id = ? AND author_id = ?
                 ");
-                $stmt->bind_param("ssssii", $title, $content, $category, $image_name, $article_id, $author_id);
+                $stmt->bind_param("sssssii", $title, $content, $category, $image_name, $next_status, $article_id, $author_id);
 
                 if ($stmt->execute()) {
-                    $success = "Article updated successfully!";
+                    sync_author_article_count($conn, $author_id);
+                    $success = $next_status === 'draft'
+                        ? "Draft saved successfully!"
+                        : ($next_status === 'pending' ? "Article submitted for admin review!" : "Article updated successfully!");
                     $stmtRefresh = $conn->prepare("SELECT * FROM news WHERE id = ? AND author_id = ?");
                     $stmtRefresh->bind_param("ii", $article_id, $author_id);
                     $stmtRefresh->execute();
@@ -209,9 +221,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php include __DIR__ . '/../includes/author-sidebar.php'; ?>
     
     <div class="main-content">
-        <div class="header">
-            <h1 class="mb-2">Edit Article</h1>
-            <p class="text-muted mb-0">Update your article details</p>
+        <div class="nh-page-hero">
+            <div>
+                <span class="nh-hero-pill"><i class="fas fa-edit"></i> Story Editor</span>
+                <h1>Edit Article</h1>
+                <p>Refine your headline, category, cover media, and full article copy.</p>
+            </div>
+            <div class="nh-hero-actions">
+                <a href="my-articles.php" class="nh-hero-btn"><i class="fas fa-arrow-left"></i> Back to Articles</a>
+                <a href="write-article.php" class="nh-hero-btn nh-hero-btn-solid"><i class="fas fa-plus"></i> New Article</a>
+            </div>
         </div>
         
         <?php if($error): ?>
@@ -311,11 +330,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     </a>
                                 </div>
                                 <div class="d-flex gap-2">
-                                    <button type="button" class="btn btn-outline-warning" id="saveDraft">
+                                    <button type="submit" name="submit_action" value="draft" class="btn btn-outline-warning" id="saveDraft">
                                         <i class="fas fa-save me-2"></i>Save as Draft
                                     </button>
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="fas fa-sync-alt me-2"></i>Update Article
+                                    <button type="submit" name="submit_action" value="submit" class="btn btn-primary">
+                                        <i class="fas fa-paper-plane me-2"></i><?= in_array($article['status'], ['draft', 'rejected'], true) ? 'Submit for Review' : 'Update Article' ?>
                                     </button>
                                 </div>
                             </div>
@@ -425,11 +444,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // Ensure content is set
             document.getElementById('content').value = contentHtml;
-            
-            // Show loading
-            const submitBtn = this.querySelector('button[type="submit"]');
-            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Updating...';
-            submitBtn.disabled = true;
         });
         
         // Image preview
@@ -465,38 +479,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         });
         
-        // Save draft
+        // Save draft submits cleanly to DB (with localStorage clear on submit)
         document.getElementById('saveDraft').addEventListener('click', function() {
             const content = quill.root.innerHTML;
             document.getElementById('content').value = content;
-            
-            // Save to localStorage
-            const draft = {
-                title: document.querySelector('input[name="title"]').value,
-                category: document.getElementById('categorySelect').value,
-                content: content,
-                timestamp: new Date().toISOString(),
-                articleId: <?php echo $article_id; ?>
-            };
-            localStorage.setItem('article_draft_<?php echo $article_id; ?>', JSON.stringify(draft));
-            
-            alert('Draft saved locally! You can continue later.');
-        });
-        
-        // Load draft if exists
-        window.addEventListener('load', function() {
-            const savedDraft = localStorage.getItem('article_draft_<?php echo $article_id; ?>');
-            if (savedDraft) {
-                if (confirm('You have a saved draft for this article. Would you like to load it?')) {
-                    const draft = JSON.parse(savedDraft);
-                    document.querySelector('input[name="title"]').value = draft.title;
-                    if (draft.category) {
-                        document.getElementById('categorySelect').value = draft.category;
-                    }
-                    quill.root.innerHTML = draft.content;
-                    document.getElementById('content').value = draft.content;
-                }
-            }
+            localStorage.removeItem('article_draft_<?php echo $article_id; ?>');
         });
     </script>
 </body>

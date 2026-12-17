@@ -1,5 +1,7 @@
-# Disable PHP execution inside uploads directory
-<FilesMatch "\.(php|phtml|php3|php4|php5|php7|phps|cgi|pl|py|sh|exe)$">
+# Prevent script execution inside uploaded media folders
+Options -Indexes
+
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar|pl|py|jsp|asp|sh|cgi)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -8,4 +10,3 @@
         Deny from all
     </IfModule>
 </FilesMatch>
-Options -Indexes -ExecCGI

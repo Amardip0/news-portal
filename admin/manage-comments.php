@@ -7,7 +7,7 @@ $adminRow = require_admin_auth($conn, 'login.php', !empty($_POST['ajax']));
 $message = '';
 $error = '';
 
-// Handle AJAX approve/delete from admin/view-news.php
+// Handle AJAX approve/delete from admin/news-details.php
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['ajax'])) {
     $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
     if (!verify_csrf($token)) {

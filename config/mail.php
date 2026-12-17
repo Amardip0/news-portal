@@ -2,8 +2,8 @@
 /**
  * Centralized Mailer Configuration (PHPMailer)
  *
- * Configure SMTP credentials via environment variables:
- *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM_EMAIL, SMTP_FROM_NAME
+ * Reads SMTP settings from environment variables first,
+ * then falls back to protected `config/mail_credentials.php`.
  */
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -14,6 +14,46 @@ if (file_exists($autoloadPath)) {
     require_once $autoloadPath;
 }
 
+if (!function_exists('get_mailer_config')) {
+    function get_mailer_config()
+    {
+        $fileCfg = [];
+        $credFile = __DIR__ . '/mail_credentials.php';
+        if (file_exists($credFile)) {
+            $loaded = require $credFile;
+            if (is_array($loaded)) {
+                $fileCfg = $loaded;
+            }
+        }
+
+        $smtpHost = getenv('SMTP_HOST') ?: ($fileCfg['smtp_host'] ?? 'smtp.gmail.com');
+        $smtpPort = (int)(getenv('SMTP_PORT') ?: ($fileCfg['smtp_port'] ?? 587));
+        $smtpEnc  = strtolower(trim((string)(getenv('SMTP_ENCRYPTION') ?: ($fileCfg['smtp_encryption'] ?? 'tls'))));
+        $smtpUser = trim((string)(getenv('SMTP_USER') ?: ($fileCfg['smtp_user'] ?? '')));
+        $smtpPass = (string)(getenv('SMTP_PASS') ?: ($fileCfg['smtp_pass'] ?? ''));
+        $fromEmail = trim((string)(getenv('SMTP_FROM_EMAIL') ?: ($fileCfg['from_email'] ?? '')));
+        if ($fromEmail === '') {
+            $fromEmail = $smtpUser !== '' ? $smtpUser : 'no-reply@newshub.in';
+        }
+        $fromName = trim((string)(getenv('SMTP_FROM_NAME') ?: ($fileCfg['from_name'] ?? 'NewsHub')));
+        $adminNotify = trim((string)(getenv('ADMIN_NOTIFY_EMAIL') ?: ($fileCfg['admin_notify_email'] ?? '')));
+        if ($adminNotify === '') {
+            $adminNotify = $smtpUser !== '' ? $smtpUser : $fromEmail;
+        }
+
+        return [
+            'smtp_host'          => $smtpHost,
+            'smtp_port'          => $smtpPort,
+            'smtp_encryption'    => $smtpEnc,
+            'smtp_user'          => $smtpUser,
+            'smtp_pass'          => $smtpPass,
+            'from_email'         => $fromEmail,
+            'from_name'          => $fromName,
+            'admin_notify_email' => $adminNotify,
+        ];
+    }
+}
+
 if (!function_exists('send_app_email')) {
     /**
      * Send an email via PHPMailer when SMTP credentials are set,
@@ -21,14 +61,11 @@ if (!function_exists('send_app_email')) {
      *
      * @return array ['success' => bool, 'error' => string, 'dev_fallback' => bool]
      */
-    function send_app_email($toEmail, $toName, $subject, $htmlBody)
+    function send_app_email($toEmail, $toName, $subject, $htmlBody, $replyToEmail = '', $replyToName = '')
     {
-        $smtpHost = getenv('SMTP_HOST') ?: 'smtp.gmail.com';
-        $smtpPort = (int)(getenv('SMTP_PORT') ?: 587);
-        $smtpUser = getenv('SMTP_USER') ?: '';
-        $smtpPass = getenv('SMTP_PASS') ?: '';
-        $fromEmail = getenv('SMTP_FROM_EMAIL') ?: ($smtpUser ?: 'no-reply@newsnest.local');
-        $fromName  = getenv('SMTP_FROM_NAME') ?: 'NewsNest Hub';
+        $cfg = get_mailer_config();
+        $smtpUser = $cfg['smtp_user'];
+        $smtpPass = $cfg['smtp_pass'];
 
         // If SMTP credentials are not configured, log to protected dev log instead of crashing
         if ($smtpUser === '' || $smtpPass === '' || !class_exists(PHPMailer::class)) {
@@ -52,18 +89,25 @@ if (!function_exists('send_app_email')) {
         $mail = new PHPMailer(true);
         try {
             $mail->isSMTP();
-            $mail->Host       = $smtpHost;
+            $mail->Host       = $cfg['smtp_host'];
             $mail->SMTPAuth   = true;
             $mail->Username   = $smtpUser;
             $mail->Password   = $smtpPass;
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = $smtpPort;
+            $mail->SMTPSecure = ($cfg['smtp_encryption'] === 'ssl')
+                ? PHPMailer::ENCRYPTION_SMTPS
+                : PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port       = $cfg['smtp_port'];
+            $mail->CharSet    = 'UTF-8';
 
-            $mail->setFrom($fromEmail, $fromName);
+            $mail->setFrom($cfg['from_email'], $cfg['from_name']);
             $mail->addAddress($toEmail, $toName);
+            if ($replyToEmail !== '' && filter_var($replyToEmail, FILTER_VALIDATE_EMAIL)) {
+                $mail->addReplyTo($replyToEmail, $replyToName !== '' ? $replyToName : $replyToEmail);
+            }
             $mail->isHTML(true);
             $mail->Subject = $subject;
             $mail->Body    = $htmlBody;
+            $mail->AltBody = trim(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", $htmlBody)));
 
             $mail->send();
             return ['success' => true, 'error' => '', 'dev_fallback' => false];
@@ -71,5 +115,215 @@ if (!function_exists('send_app_email')) {
             error_log('Mail send error: ' . $mail->ErrorInfo);
             return ['success' => false, 'error' => 'Unable to send email right now. Please try again later.', 'dev_fallback' => false];
         }
+    }
+}
+
+if (!function_exists('nh_build_branded_email_html')) {
+    /**
+     * Build a fully customized Forest Green HTML email with direct clickable CTA into NewsHub.
+     */
+    function nh_build_branded_email_html(array $opts)
+    {
+        $badge      = e($opts['badge'] ?? 'NewsHub India Update');
+        $headline   = e($opts['headline'] ?? 'Latest Update from NewsHub');
+        $greeting   = e($opts['greeting'] ?? 'Hello Reader,');
+        $bodyHtml   = (string)($opts['body_html'] ?? '');
+        $imageUrl   = trim((string)($opts['image_url'] ?? ''));
+        $ctaLabel   = e($opts['cta_label'] ?? 'Open on NewsHub');
+        $ctaUrl     = e($opts['cta_url'] ?? app_full_url('index.php'));
+        $manageUrl  = e($opts['manage_url'] ?? app_full_url('user/profile.php#preferences-section'));
+        $metaItems  = is_array($opts['meta'] ?? null) ? $opts['meta'] : [];
+
+        $imgBlock = '';
+        if ($imageUrl !== '' && preg_match('#^https?://#i', $imageUrl)) {
+            $safeImg = e($imageUrl);
+            $imgBlock = "<div style='margin:0 0 18px;border-radius:12px;overflow:hidden;border:1px solid #d8e9dc;'>
+                <a href='{$ctaUrl}' style='display:block;text-decoration:none;'>
+                    <img src='{$safeImg}' alt='{$headline}' style='width:100%;max-height:240px;object-fit:cover;display:block;'>
+                </a>
+            </div>";
+        }
+
+        $metaBlock = '';
+        if (!empty($metaItems)) {
+            $cells = '';
+            foreach ($metaItems as $k => $v) {
+                $cells .= "<span style='display:inline-block;margin:0 12px 6px 0;padding:4px 10px;background:#edf6ef;border:1px solid #cfe4d4;border-radius:999px;font-size:12px;color:#134E5E;'><strong>" . e($k) . ":</strong> " . e($v) . "</span>";
+            }
+            $metaBlock = "<div style='margin:10px 0 16px;'>{$cells}</div>";
+        }
+
+        $year = date('Y');
+        return "
+        <!DOCTYPE html>
+        <html lang='en'>
+        <body style='margin:0;padding:24px 12px;background:#f0f7f1;font-family:Segoe UI,Arial,sans-serif;color:#102a33;'>
+            <div style='max-width:620px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #d8e9dc;box-shadow:0 14px 34px rgba(19,78,94,0.12);'>
+                <div style='background:linear-gradient(135deg,#07222b 0%,#134E5E 58%,#2E8B57 100%);padding:26px 28px;color:#ffffff;'>
+                    <div style='font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#9CCB86;margin-bottom:8px;'>{$badge}</div>
+                    <h1 style='margin:0;font-size:22px;line-height:1.3;color:#ffffff;font-weight:800;'>{$headline}</h1>
+                </div>
+                <div style='padding:26px 28px;'>
+                    <p style='margin:0 0 14px;font-size:15px;font-weight:600;color:#134E5E;'>{$greeting}</p>
+                    {$metaBlock}
+                    {$imgBlock}
+                    <div style='background:#f6fbf7;border-left:4px solid #2E8B57;padding:15px 17px;border-radius:10px;font-size:14.5px;line-height:1.65;color:#1f3b44;margin-bottom:22px;'>
+                        {$bodyHtml}
+                    </div>
+                    <div style='text-align:center;margin:22px 0 16px;'>
+                        <a href='{$ctaUrl}' style='display:inline-block;padding:13px 28px;border-radius:12px;background:linear-gradient(135deg,#134E5E 0%,#2E8B57 100%);color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 8px 20px rgba(19,78,94,0.22);'>
+                            {$ctaLabel} &rarr;
+                        </a>
+                    </div>
+                    <p style='margin:0;font-size:12px;color:#5D737E;text-align:center;word-break:break-all;'>
+                        Direct link: <a href='{$ctaUrl}' style='color:#2E8B57;'>{$ctaUrl}</a>
+                    </p>
+                </div>
+                <div style='background:#f7fbf8;border-top:1px solid #e4f0e7;padding:16px 24px;text-align:center;font-size:12px;color:#5D737E;'>
+                    <p style='margin:0 0 6px;'>&copy; {$year} NewsHub India &bull; Trusted Digital Desk (Mumbai, India)</p>
+                    <p style='margin:0;'>
+                        <a href='{$manageUrl}' style='color:#134E5E;font-weight:700;text-decoration:underline;'>Manage Favorite Categories &amp; Email Alerts</a>
+                    </p>
+                </div>
+            </div>
+        </body>
+        </html>";
+    }
+}
+
+if (!function_exists('nh_notify_users_for_published_news')) {
+    /**
+     * Real-time notification + customized email to users interested in this article's category (or all news).
+     *
+     * @return array ['notified' => int, 'emailed' => int]
+     */
+    function nh_notify_users_for_published_news($conn, $newsId)
+    {
+        $summary = ['notified' => 0, 'emailed' => 0];
+        $newsId = (int)$newsId;
+        if (!($conn instanceof mysqli) || $newsId <= 0) {
+            return $summary;
+        }
+
+        ensure_user_preferences_columns($conn);
+
+        $st = $conn->prepare("
+            SELECT n.id, n.title, n.category, n.content, n.short_desc, n.image, n.created_at,
+                   COALESCE(a.name, 'NewsHub Editorial Desk') AS author_name
+            FROM news n
+            LEFT JOIN authors a ON n.author_id = a.id
+            WHERE n.id = ? AND n.status = 'published'
+            LIMIT 1
+        ");
+        if (!$st) {
+            return $summary;
+        }
+        $st->bind_param('i', $newsId);
+        $st->execute();
+        $news = $st->get_result()->fetch_assoc();
+        $st->close();
+
+        if (!$news) {
+            return $summary;
+        }
+
+        $category = trim((string)($news['category'] ?? 'General'));
+        $catLower = strtolower($category);
+        $excerptSrc = trim((string)($news['short_desc'] ?? '')) !== ''
+            ? $news['short_desc']
+            : strip_tags((string)$news['content']);
+        $excerpt = mb_substr(preg_replace('/\s+/', ' ', trim($excerptSrc)), 0, 210) . '...';
+
+        $articleUrl = app_full_url('article.php?id=' . $newsId);
+        $imgUrl = '';
+        if (!empty($news['image'])) {
+            $relOrAbs = resolve_media_url($news['image'], 'assets/images/news-fallback.svg');
+            if (strpos($relOrAbs, 'news-fallback.svg') === false) {
+                $imgUrl = preg_match('#^https?://#i', $relOrAbs) ? $relOrAbs : app_full_url(ltrim(str_replace(app_base_path() . '/', '', $relOrAbs), '/'));
+            }
+        }
+
+        // Prevent duplicate alerts for the same article + user
+        $alreadySentUsers = [];
+        if (table_exists($conn, 'notifications')) {
+            if ($chk = $conn->prepare("SELECT DISTINCT user_id FROM notifications WHERE news_id = ?")) {
+                $chk->bind_param('i', $newsId);
+                $chk->execute();
+                $cr = $chk->get_result();
+                while ($cr && ($crow = $cr->fetch_assoc())) {
+                    $alreadySentUsers[(int)$crow['user_id']] = true;
+                }
+                $chk->close();
+            }
+        }
+
+        $uRes = $conn->query("SELECT id, name, email, favorite_categories, email_alerts, is_subscribed FROM users");
+        if (!$uRes) {
+            return $summary;
+        }
+
+        $insNotif = table_exists($conn, 'notifications')
+            ? $conn->prepare("INSERT INTO notifications (user_id, news_id, title, message, type, is_read, created_at) VALUES (?, ?, ?, ?, 'new_news', 0, NOW())")
+            : null;
+
+        @set_time_limit(120);
+        $notifTitle = "New in {$category}: " . mb_substr($news['title'], 0, 90);
+        $notifMsg   = mb_substr($excerpt, 0, 160);
+
+        while ($u = $uRes->fetch_assoc()) {
+            $uid = (int)$u['id'];
+            if (isset($alreadySentUsers[$uid])) {
+                continue;
+            }
+
+            $favRaw = trim((string)($u['favorite_categories'] ?? ''));
+            $favs = $favRaw !== '' ? json_decode($favRaw, true) : [];
+            $hasExplicitFavs = is_array($favs) && count($favs) > 0;
+
+            $matchesFav = true;
+            if ($hasExplicitFavs) {
+                $favLower = array_map(fn($c) => strtolower(trim((string)$c)), $favs);
+                $matchesFav = in_array('all', $favLower, true) || in_array($catLower, $favLower, true);
+            }
+
+            if (!$matchesFav) {
+                continue;
+            }
+
+            if ($insNotif) {
+                $insNotif->bind_param('iiss', $uid, $newsId, $notifTitle, $notifMsg);
+                if ($insNotif->execute()) {
+                    $summary['notified']++;
+                }
+            }
+
+            $wantsEmail = ((int)($u['email_alerts'] ?? 1) === 1) && ((int)($u['is_subscribed'] ?? 1) === 1);
+            if ($wantsEmail && !empty($u['email']) && filter_var($u['email'], FILTER_VALIDATE_EMAIL)) {
+                $uName = trim((string)($u['name'] ?? 'Reader')) ?: 'Reader';
+                $html = nh_build_branded_email_html([
+                    'badge'     => $hasExplicitFavs ? "Favorite Category Alert • {$category}" : "Breaking News • {$category}",
+                    'headline'  => $news['title'],
+                    'greeting'  => "Hi {$uName}, a new story matching your interests is live!",
+                    'body_html' => e($excerpt),
+                    'image_url' => $imgUrl,
+                    'meta'      => [
+                        'Category'  => $category,
+                        'By'        => $news['author_name'],
+                        'Published' => date('M d, Y h:i A', strtotime($news['created_at'])) . ' IST',
+                    ],
+                    'cta_label' => 'Read Full Story',
+                    'cta_url'   => $articleUrl,
+                ]);
+                $mRes = send_app_email($u['email'], $uName, "[{$category}] " . $news['title'], $html);
+                if (!empty($mRes['success'])) {
+                    $summary['emailed']++;
+                }
+            }
+        }
+
+        if ($insNotif) {
+            $insNotif->close();
+        }
+        return $summary;
     }
 }

@@ -8,10 +8,11 @@ if (!isset($conn) && file_exists(__DIR__ . '/../config/database.php')) {
 }
 
 $nh_admin_page = basename($_SERVER['PHP_SELF'] ?? '');
+$nh_admin_dir  = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $nh_admin_name = (string)($_SESSION['admin_name'] ?? 'Administrator');
 $nh_admin_role = (string)($_SESSION['admin_role'] ?? 'admin');
 $nh_admin_email = (string)($_SESSION['admin_email'] ?? '');
-$nh_is_super = ($nh_admin_role === 'superadmin' || $nh_admin_email === 'superadmin@email.com');
+$nh_is_super = ($nh_admin_role === 'superadmin' || (!empty($adminRow['is_main_admin']) && (int)$adminRow['is_main_admin'] === 1) || $nh_admin_email === 'superadmin@email.com');
 
 $nh_pending_news = 0;
 $nh_pending_authors = 0;
@@ -25,6 +26,7 @@ if (isset($conn) && $conn instanceof mysqli) {
         $nh_pending_authors = (int)$r['cnt'];
     }
 }
+include_once __DIR__ . '/theme-motion.php';
 ?>
 <!-- Mobile Menu Trigger -->
 <button type="button" class="nh-admin-mobile-btn" id="nhAdminMenuToggle" aria-label="Toggle Admin Navigation">
@@ -37,7 +39,7 @@ if (isset($conn) && $conn instanceof mysqli) {
 <!-- Redesigned Forest Green Admin Sidebar -->
 <aside class="nh-admin-sidebar" id="nhAdminSidebar">
     <div class="nh-admin-brand">
-        <a href="dashboard.php" class="nh-admin-brand-link">
+        <a href="<?= e(app_url('admin/dashboard.php')) ?>" class="nh-admin-brand-link">
             <div class="nh-admin-logo-badge">
                 <i class="fas fa-leaf"></i>
             </div>
@@ -66,25 +68,25 @@ if (isset($conn) && $conn instanceof mysqli) {
 
     <nav class="nh-admin-nav" aria-label="Admin Navigation">
         <div class="nh-nav-group-label">Overview</div>
-        <a href="dashboard.php" class="nh-nav-link <?= $nh_admin_page === 'dashboard.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/dashboard.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'dashboard.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-th-large"></i></span>
             <span class="nh-nav-text">Dashboard</span>
         </a>
-        <a href="analytics.php" class="nh-nav-link <?= $nh_admin_page === 'analytics.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/analytics.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'analytics.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-chart-line"></i></span>
             <span class="nh-nav-text">Analytics</span>
         </a>
 
         <div class="nh-nav-group-label">Editorial & News</div>
-        <a href="add-news.php" class="nh-nav-link <?= $nh_admin_page === 'add-news.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/add-news.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'add-news.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-plus-circle"></i></span>
             <span class="nh-nav-text">Add Article</span>
         </a>
-        <a href="manage-news.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-news.php', 'view-news.php'], true) ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/manage-news.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && in_array($nh_admin_page, ['manage-news.php', 'news-details.php'], true)) ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-newspaper"></i></span>
             <span class="nh-nav-text">Manage News</span>
         </a>
-        <a href="approve-news.php" class="nh-nav-link nav-item <?= $nh_admin_page === 'approve-news.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/approve-news.php')) ?>" data-nh-nav="approve-news" class="nh-nav-link nav-item <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'approve-news.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-check-double"></i></span>
             <span class="nh-nav-text">Approve News</span>
             <?php if ($nh_pending_news > 0): ?>
@@ -93,48 +95,56 @@ if (isset($conn) && $conn instanceof mysqli) {
         </a>
 
         <div class="nh-nav-group-label">Community & Access</div>
-        <a href="manage-authors.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-authors.php', 'author-details.php'], true) ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/manage-authors.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && in_array($nh_admin_page, ['manage-authors.php', 'author-details.php'], true)) ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-pen-nib"></i></span>
             <span class="nh-nav-text">Manage Authors</span>
         </a>
-        <a href="approve-authors.php" class="nh-nav-link nav-item <?= $nh_admin_page === 'approve-authors.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/approve-authors.php')) ?>" data-nh-nav="approve-authors" class="nh-nav-link nav-item <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'approve-authors.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-user-check"></i></span>
             <span class="nh-nav-text">Approve Authors</span>
             <?php if ($nh_pending_authors > 0): ?>
                 <span class="nh-nav-badge badge"><?= $nh_pending_authors ?></span>
             <?php endif; ?>
         </a>
-        <a href="manage-users.php" class="nh-nav-link <?= in_array($nh_admin_page, ['manage-users.php', 'user-details.php'], true) ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/manage-users.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && in_array($nh_admin_page, ['manage-users.php', 'user-details.php'], true)) ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-users-cog"></i></span>
             <span class="nh-nav-text">Users & Admins</span>
         </a>
+        <a href="<?= e(app_url('admin/broadcast.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'broadcast.php') ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-bullhorn"></i></span>
+            <span class="nh-nav-text">Messages & Email</span>
+        </a>
 
         <div class="nh-nav-group-label">Engagement</div>
-        <a href="manage-comments.php" class="nh-nav-link <?= $nh_admin_page === 'manage-comments.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/manage-comments.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'manage-comments.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-comments"></i></span>
             <span class="nh-nav-text">Comments</span>
         </a>
-        <a href="manage-bookmarks.php" class="nh-nav-link <?= $nh_admin_page === 'manage-bookmarks.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/manage-bookmarks.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'manage-bookmarks.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-bookmark"></i></span>
             <span class="nh-nav-text">Bookmarks</span>
         </a>
 
         <div class="nh-nav-group-label">System</div>
-        <a href="admin-profile.php" class="nh-nav-link <?= $nh_admin_page === 'admin-profile.php' ? 'active' : '' ?>">
+        <a href="<?= e(app_url('admin/profile.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'profile.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-id-badge"></i></span>
             <span class="nh-nav-text">Admin Profile</span>
         </a>
         <?php if ($nh_is_super): ?>
-        <a href="../database/schema-viewer.php" class="nh-nav-link">
+        <a href="<?= e(app_url('database/schema-viewer.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'database' && $nh_admin_page === 'schema-viewer.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-database"></i></span>
             <span class="nh-nav-text">Schema Viewer</span>
         </a>
-        <a href="../database/erd.php" class="nh-nav-link">
+        <a href="<?= e(app_url('database/erd.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'database' && $nh_admin_page === 'erd.php') ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-project-diagram"></i></span>
             <span class="nh-nav-text">ER Diagram</span>
         </a>
+        <a href="<?= e(app_url('database/table-preview.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'database' && $nh_admin_page === 'table-preview.php') ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-table"></i></span>
+            <span class="nh-nav-text">Table Preview</span>
+        </a>
         <?php endif; ?>
-        <a href="../index.php" target="_blank" class="nh-nav-link">
+        <a href="<?= e(app_url('index.php')) ?>" target="_blank" class="nh-nav-link">
             <span class="nh-nav-icon"><i class="fas fa-external-link-alt"></i></span>
             <span class="nh-nav-text">View Live Site</span>
         </a>
@@ -158,7 +168,10 @@ if (isset($conn) && $conn instanceof mysqli) {
         <p>Are you sure you want to leave the NewsHub Admin Console?</p>
         <div class="nh-admin-modal-actions">
             <button type="button" class="nh-btn-cancel" onclick="nhCloseAdminLogout()">Cancel</button>
-            <a href="logout.php" class="nh-btn-confirm">Logout</a>
+            <form action="<?= e(app_url('admin/logout.php')) ?>" method="POST" style="flex:1;margin:0;">
+                <?= function_exists('csrf_field') ? csrf_field() : '' ?>
+                <button type="submit" class="nh-btn-confirm" style="width:100%;">Yes, Logout</button>
+            </form>
         </div>
     </div>
 </div>
@@ -173,17 +186,54 @@ if (isset($conn) && $conn instanceof mysqli) {
         --nh-admin-sidebar-w: 270px;
     }
 
+    html {
+        font-size: 16px;
+    }
+
     body {
         background-color: var(--nh-forest-bg) !important;
+        overflow-x: hidden;
     }
 
     .main-content,
     main.main-content,
     .admin-content {
         margin-left: var(--nh-admin-sidebar-w) !important;
+        width: calc(100% - var(--nh-admin-sidebar-w)) !important;
+        max-width: none !important;
+        padding: 26px 28px !important;
+        box-sizing: border-box !important;
         flex: 1;
         min-width: 0;
-        transition: margin-left 0.3s ease;
+        min-height: 100vh;
+        transition: margin-left 0.3s ease, width 0.3s ease;
+    }
+
+    /* Executive UI polish across Admin cards, tables, and form inputs */
+    .main-content .table-card,
+    .main-content .stat-card,
+    .main-content .filter-section,
+    .main-content .header {
+        border: 1px solid #d8ebd9;
+        box-shadow: 0 6px 20px rgba(19, 78, 94, 0.06);
+        border-radius: 14px;
+    }
+
+    .main-content table thead th {
+        background: #f4fbf5;
+        color: #134E5E;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        border-bottom: 2px solid #d8ebd9;
+    }
+
+    .main-content .form-control:focus,
+    .main-content select:focus,
+    .main-content input:focus,
+    .main-content textarea:focus {
+        outline: none;
+        border-color: #71B280;
+        box-shadow: 0 0 0 3px rgba(113, 178, 128, 0.18);
     }
 
     .fixed-admin-nav {
@@ -551,12 +601,13 @@ if (isset($conn) && $conn instanceof mysqli) {
         border: none;
     }
 
-    @media (max-width: 992px) {
+    @media (max-width: 1024px) {
         .main-content,
         main.main-content,
         .admin-content {
             margin-left: 0 !important;
-            padding-top: 72px !important;
+            width: 100% !important;
+            padding: 72px 16px 24px !important;
         }
         .fixed-admin-nav {
             left: 0 !important;
@@ -607,6 +658,13 @@ if (isset($conn) && $conn instanceof mysqli) {
                 nhCloseAdminLogout();
             }
         });
+
+        const logoutModal = document.getElementById('nhAdminLogoutModal');
+        if (logoutModal) {
+            logoutModal.addEventListener('click', function(e) {
+                if (e.target === logoutModal) nhCloseAdminLogout();
+            });
+        }
     });
 
     function nhOpenAdminLogout() {
@@ -624,4 +682,39 @@ if (isset($conn) && $conn instanceof mysqli) {
             modal.setAttribute('aria-hidden', 'true');
         }
     }
+
+    // Real-time async sidebar pending counter sync
+    (function() {
+        const liveUrl = <?= json_encode(app_url('api/admin-live.php?mode=sidebar')) ?>;
+        function updateAdminSidebarBadge(navKey, count) {
+            const link = document.querySelector('#nhAdminSidebar a[data-nh-nav="' + navKey + '"]');
+            if (!link) return;
+            let badge = link.querySelector('.nh-nav-badge');
+            if (count > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'nh-nav-badge badge';
+                    link.appendChild(badge);
+                }
+                badge.textContent = count;
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+
+        async function syncAdminSidebarCounts() {
+            if (document.hidden) return;
+            try {
+                const res = await fetch(liveUrl, { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data || !data.success) return;
+                updateAdminSidebarBadge('approve-news', Number(data.pending_news || 0));
+                updateAdminSidebarBadge('approve-authors', Number(data.pending_authors || 0));
+            } catch (e) {}
+        }
+
+        setInterval(syncAdminSidebarCounts, 20000);
+    })();
 </script>
+<?php include_once __DIR__ . '/staff-shortcut.php'; ?>

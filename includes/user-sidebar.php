@@ -72,6 +72,7 @@ $nhPageTitles = [
 
 $nhHeaderTitle = $userPageTitle ?? ($nhPageTitles[$nhCurrentPage][0] ?? 'Reader Dashboard');
 $nhHeaderSubtitle = $userPageSubtitle ?? ($nhPageTitles[$nhCurrentPage][1] ?? 'Your NewsHub account workspace');
+include_once __DIR__ . '/theme-motion.php';
 ?>
 <!-- Mobile Overlay -->
 <div class="nh-user-overlay" id="nhUserOverlay"></div>
@@ -209,7 +210,7 @@ $nhHeaderSubtitle = $userPageSubtitle ?? ($nhPageTitles[$nhCurrentPage][1] ?? 'Y
         </div>
         <h3 id="nhUserLogoutTitle">Sign Out of NewsHub?</h3>
         <p>You can sign back in anytime to access your saved articles, history, and profile.</p>
-        <form action="logout.php" method="POST" class="nh-user-modal-actions">
+        <form action="<?= e(app_url('user/logout.php')) ?>" method="POST" class="nh-user-modal-actions">
             <?= function_exists('csrf_field') ? csrf_field() : '' ?>
             <button type="button" class="nh-user-btn nh-user-btn-cancel" onclick="nhCloseUserLogout()">Cancel</button>
             <button type="submit" class="nh-user-btn nh-user-btn-danger">
@@ -633,8 +634,10 @@ body.nh-user-workspace {
 /* Main Workspace Wrapper */
 .nh-user-main {
     margin-left: var(--nh-user-sidebar-w);
+    width: calc(100% - var(--nh-user-sidebar-w));
+    max-width: none;
     min-height: calc(100vh - var(--nh-user-topbar-h));
-    padding: 24px 28px 40px;
+    padding: 26px 28px 40px;
     box-sizing: border-box;
 }
 
@@ -789,6 +792,7 @@ body.nh-user-workspace {
     }
     .nh-user-main {
         margin-left: 0;
+        width: 100%;
         padding: 18px 16px 32px;
     }
 }

@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/mail.php';
+enforce_author_portal_access(false, false);
 
 $success = '';
 $error = '';
@@ -38,6 +40,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($saved) {
+                $cfg = get_mailer_config();
+                if (!empty($cfg['admin_notify_email']) && filter_var($cfg['admin_notify_email'], FILTER_VALIDATE_EMAIL)) {
+                    $adminBody = "<h3>Author Portal Support Request</h3>"
+                        . "<p><strong>Author Name:</strong> " . e($name) . "<br>"
+                        . "<strong>Email:</strong> " . e($email) . "<br>"
+                        . "<strong>Department:</strong> " . e($category) . "<br>"
+                        . "<strong>Subject:</strong> " . e($subject) . "</p>"
+                        . "<p>" . nl2br(e($message)) . "</p>";
+                    send_app_email($cfg['admin_notify_email'], 'NewsHub Editorial Support', '[Author Support] ' . $subject, $adminBody, $email, $name);
+                }
+                send_app_email(
+                    $email,
+                    $name,
+                    'Author Support Ticket Received - NewsHub',
+                    "<p>Hello " . e($name) . ",</p><p>We received your support message regarding <strong>" . e($subject) . "</strong> and will reply within 24-48 hours.</p>"
+                );
                 $success = "Thank you for contacting us! We've received your message and will respond within 24-48 hours.";
                 $form_data = [];
             } else {
@@ -51,34 +69,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $departments = [
     'support' => [
         'name' => 'Technical Support',
-        'email' => 'support@newshub.local',
-        'phone' => '+1 (234) 567-8900',
+        'email' => 'support@newshub.in',
+        'phone' => '+91 22 4890 1200',
         'icon' => 'fas fa-headset',
         'hours' => '24/7',
         'response' => 'Within 24 hours'
     ],
     'authors' => [
         'name' => 'Author Support',
-        'email' => 'authors@newshub.local',
-        'phone' => '+1 (234) 567-8901',
+        'email' => 'authors@newshub.in',
+        'phone' => '+91 22 4890 1201',
         'icon' => 'fas fa-pen-nib',
-        'hours' => 'Mon-Fri, 9AM-6PM',
+        'hours' => 'Mon-Sat, 9 AM-7 PM IST',
         'response' => 'Within 12 hours'
     ],
     'legal' => [
         'name' => 'Legal Department',
-        'email' => 'legal@newshub.local',
-        'phone' => '+1 (234) 567-8902',
+        'email' => 'legal@newshub.in',
+        'phone' => '+91 22 4890 1202',
         'icon' => 'fas fa-gavel',
-        'hours' => 'Mon-Fri, 9AM-5PM',
+        'hours' => 'Mon-Fri, 10 AM-6 PM IST',
         'response' => 'Within 48 hours'
     ],
     'partnership' => [
         'name' => 'Partnerships',
-        'email' => 'partnerships@newshub.local',
-        'phone' => '+1 (234) 567-8903',
+        'email' => 'partnerships@newshub.in',
+        'phone' => '+91 22 4890 1203',
         'icon' => 'fas fa-handshake',
-        'hours' => 'Mon-Fri, 10AM-6PM',
+        'hours' => 'Mon-Sat, 10 AM-6 PM IST',
         'response' => 'Within 24 hours'
     ]
 ];
@@ -823,6 +841,7 @@ $departments = [
             100% { transform: rotate(360deg); }
         }
     </style>
+    <?php include_once __DIR__ . '/../includes/theme-motion.php'; ?>
 </head>
 <body>
     <!-- Header -->
@@ -846,10 +865,6 @@ $departments = [
                 <a href="login.php" class="nav-link">
                     <i class="fas fa-sign-in-alt"></i>
                     <span>Author Login</span>
-                </a>
-                <a href="register.php" class="nav-link">
-                    <i class="fas fa-user-plus"></i>
-                    <span>Become Author</span>
                 </a>
             </nav>
         </div>
@@ -1021,7 +1036,7 @@ $departments = [
                             </div>
                             <div class="office-content">
                                 <h4>Headquarters</h4>
-                                <p>123 Forest Street<br>Green City, GC 12345<br>United States</p>
+                                <p>Express Media Towers, BKC<br>Mumbai, Maharashtra 400051<br>India</p>
                             </div>
                         </div>
                         
@@ -1031,7 +1046,7 @@ $departments = [
                             </div>
                             <div class="office-content">
                                 <h4>Website</h4>
-                                <p>www.newshub.local<br>authors.newshub.local</p>
+                                <p>www.newshub.in<br>authors@newshub.in</p>
                             </div>
                         </div>
                         
@@ -1041,7 +1056,7 @@ $departments = [
                             </div>
                             <div class="office-content">
                                 <h4>Business Hours</h4>
-                                <p>Monday - Friday: 9:00 AM - 6:00 PM<br>Saturday: 10:00 AM - 4:00 PM<br>Sunday: Closed</p>
+                                <p>Monday - Friday: 9:00 AM - 7:00 PM IST<br>Saturday: 10:00 AM - 5:00 PM IST<br>Sunday: Closed</p>
                             </div>
                         </div>
                         
@@ -1050,8 +1065,8 @@ $departments = [
                                 <i class="fas fa-phone-alt"></i>
                             </div>
                             <div class="office-content">
-                                <h4>Emergency Contact</h4>
-                                <p>+1 (234) 567-8999<br>Available 24/7 for urgent matters</p>
+                                <h4>Editorial Desk Helpline</h4>
+                                <p>+91 98204 51200<br>Available 24/7 for urgent newsroom matters</p>
                             </div>
                         </div>
                     </div>
@@ -1158,7 +1173,7 @@ $departments = [
                     <ul class="footer-links">
                         <li><a href="../index.php"><i class="fas fa-home"></i> Home</a></li>
                         <li><a href="login.php"><i class="fas fa-sign-in-alt"></i> Author Login</a></li>
-                        <li><a href="register.php"><i class="fas fa-user-plus"></i> Become Author</a></li>
+                        <li><a href="terms.php"><i class="fas fa-file-contract"></i> Terms of Service</a></li>
                         <li><a href="privacy.php"><i class="fas fa-shield-alt"></i> Privacy Policy</a></li>
                     </ul>
                 </div>
@@ -1196,7 +1211,7 @@ $departments = [
             
             <div class="copyright">
                 <p>&copy; <?php echo date('Y'); ?> NewsHub Authors Portal. All rights reserved.</p>
-                <p style="margin-top: 10px; font-size: 12px;">Need immediate assistance? Call our support line: +1 (234) 567-8900</p>
+                <p style="margin-top: 10px; font-size: 12px;">Need immediate assistance? Call our support line: +91 22 4890 1200</p>
             </div>
         </div>
     </footer>

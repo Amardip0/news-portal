@@ -1046,7 +1046,7 @@ function getStatusColor($status) {
             }
             
             try {
-            const response = await fetch('../ajax/login-history.php?action=remove', {
+            const response = await fetch('../api/login-history.php?action=remove', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1087,7 +1087,7 @@ function getStatusColor($status) {
             }
             
             try {
-                const response = await fetch('../ajax/login-history.php?action=clear', {
+                const response = await fetch('../api/login-history.php?action=clear', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

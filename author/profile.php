@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $update = $conn->prepare("
                     UPDATE authors
                     SET name = ?, phone = ?, author_bio = ?, expertise = ?,
-                        profile_picture = ?, password = ?, updated_at = NOW()
+                        profile_picture = ?, password = ?, password_changed_at = NOW(), updated_at = NOW()
                     WHERE id = ?
                 ");
                 $update->bind_param("ssssssi", $name, $phone, $author_bio, $expertise, $profile_picture, $hashed_password, $author_id);
@@ -623,10 +623,11 @@ $completion = ($completed_fields / $total_fields) * 100;
             <div class="row align-items-center">
                 <div class="col-lg-3 text-center mb-4 mb-lg-0">
                     <div class="profile-avatar-container">
-                        <img src="../uploads/authors/<?php echo htmlspecialchars($author['profile_picture']); ?>" 
+                        <?php $authorProfileImgUrl = resolve_media_url('uploads/authors/' . ($author['profile_picture'] ?? 'author_default.jpg'), 'uploads/authors/author_default.jpg'); ?>
+                        <img src="<?php echo e($authorProfileImgUrl); ?>" 
                              class="profile-avatar" 
                              alt="<?php echo htmlspecialchars($author['name']); ?>"
-                             onerror="this.src='../uploads/authors/author_default.jpg'">
+                             onerror="this.onerror=null;this.src='<?php echo e(app_url('uploads/authors/author_default.jpg')); ?>'">
                         <label for="profile-picture-input" class="avatar-upload" title="Change Photo">
                             <i class="fas fa-camera"></i>
                         </label>
@@ -1008,9 +1009,9 @@ $completion = ($completed_fields / $total_fields) * 100;
                                 <i class="fas fa-newspaper"></i>
                                 <span>Manage Articles</span>
                             </a>
-                            <a href="analytics.php" class="quick-action-btn">
-                                <i class="fas fa-chart-line"></i>
-                                <span>View Analytics</span>
+                            <a href="settings.php" class="quick-action-btn">
+                                <i class="fas fa-cog"></i>
+                                <span>Studio Preferences</span>
                             </a>
                         </div>
                     </div>

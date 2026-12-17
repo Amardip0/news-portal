@@ -2,6 +2,7 @@
 // contact.php - News Portal Contact Page
 session_start();
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/mail.php';
 
 // Set page variables
 $page_title = "Contact Us - News Portal";
@@ -47,6 +48,22 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $stmt->execute();
                 $stmt->close();
             }
+
+            $cfg = get_mailer_config();
+            if (!empty($cfg['admin_notify_email']) && filter_var($cfg['admin_notify_email'], FILTER_VALIDATE_EMAIL)) {
+                $adminBody = "<h3>New Public Contact Inquiry</h3>"
+                    . "<p><strong>Name:</strong> " . e($name) . "<br>"
+                    . "<strong>Email:</strong> " . e($email) . "<br>"
+                    . "<strong>Phone:</strong> " . e($phone ?: 'N/A') . "<br>"
+                    . "<strong>Subject:</strong> " . e($subject) . "</p>"
+                    . "<p>" . nl2br(e($message)) . "</p>";
+                send_app_email($cfg['admin_notify_email'], 'NewsHub Support', 'Contact Inquiry: ' . $subject, $adminBody, $email, $name);
+            }
+
+            $ackBody = "<p>Hello " . e($name) . ",</p>"
+                . "<p>Thank you for contacting <strong>NewsHub</strong>. We have received your message regarding <em>" . e($subject) . "</em> and our team will reply soon.</p>";
+            send_app_email($email, $name, 'We Received Your Message - NewsHub', $ackBody);
+
             $form_success = true;
             $name = $email = $subject = $message = $phone = "";
         } else {
@@ -642,28 +659,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     </style>
 </head>
 <body>
-    <!-- Header -->
-    <header class="header">
-        <div class="header-container">
-            <a href="index.php" class="logo">
-                <i class="fas fa-newspaper"></i>
-                <span>NewsPortal</span>
-            </a>
-            
-            <button class="mobile-menu-btn" id="mobileMenuBtn">
-                <i class="fas fa-bars"></i>
-            </button>
-            
-            <ul class="nav-menu" id="navMenu">
-                <li><a href="index.php"><i class="fas fa-home"></i> Home</a></li>
-                <li><a href="trending.php"><i class="fas fa-fire"></i> Trending</a></li>
-                <li><a href="index.php"><i class="fas fa-th-large"></i> Categories</a></li>
-                <li><a href="about.php"><i class="fas fa-info-circle"></i> About</a></li>
-                <li><a href="contact.php" class="active"><i class="fas fa-envelope"></i> Contact</a></li>
-                <li><a href="privacy.php"><i class="fas fa-shield-alt"></i> Privacy</a></li>
-            </ul>
-        </div>
-    </header>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <!-- Main Content -->
     <main class="contact-container">
@@ -702,7 +698,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
                     <div class="contact-details">
                         <h3>Our Office</h3>
-                        <p>123 News Street<br>Media City, MC 12345<br>United States</p>
+                        <p>Express Media Towers, Bandra Kurla Complex (BKC)<br>Mumbai, Maharashtra 400051<br>India</p>
                     </div>
                 </div>
                 
@@ -712,9 +708,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
                     <div class="contact-details">
                         <h3>Phone Numbers</h3>
-                        <p>General Inquiries: <a href="tel:+15551234567">+1 (555) 123-4567</a><br>
-                        Editorial Department: <a href="tel:+15551234568">+1 (555) 123-4568</a><br>
-                        Advertising: <a href="tel:+15551234569">+1 (555) 123-4569</a></p>
+                        <p>General Desk: <a href="tel:+912248901200">+91 22 4890 1200</a><br>
+                        Editorial Desk: <a href="tel:+912248901201">+91 22 4890 1201</a><br>
+                        Reader Helpline: <a href="tel:+919820451200">+91 98204 51200</a></p>
                     </div>
                 </div>
                 
@@ -724,10 +720,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
                     <div class="contact-details">
                         <h3>Email Addresses</h3>
-                        <p>General: <a href="mailto:info@newsportal.com">info@newsportal.com</a><br>
-                        Editorial: <a href="mailto:editorial@newsportal.com">editorial@newsportal.com</a><br>
-                        Advertising: <a href="mailto:ads@newsportal.com">ads@newsportal.com</a><br>
-                        Support: <a href="mailto:support@newsportal.com">support@newsportal.com</a></p>
+                        <p>General: <a href="mailto:contact@newshub.in">contact@newshub.in</a><br>
+                        Editorial: <a href="mailto:editorial@newshub.in">editorial@newshub.in</a><br>
+                        Advertising: <a href="mailto:ads@newshub.in">ads@newshub.in</a><br>
+                        Support: <a href="mailto:support@newshub.in">support@newshub.in</a></p>
                     </div>
                 </div>
                 
@@ -737,16 +733,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
                     <div class="contact-details">
                         <h3>Customer Support</h3>
-                        <p>Our support team is available Monday to Friday, 9:00 AM to 6:00 PM EST.<br>
+                        <p>Our India newsroom support team is available Monday to Saturday, 9:00 AM to 7:00 PM IST.<br>
                         For urgent matters outside these hours, please email us.</p>
                     </div>
                 </div>
                 
                 <div class="business-hours">
-                    <h3>Business Hours</h3>
+                    <h3>Business Hours (IST)</h3>
                     <ul class="hours-list">
-                        <li><span>Monday - Friday</span> <span>9:00 AM - 6:00 PM</span></li>
-                        <li><span>Saturday</span> <span>10:00 AM - 4:00 PM</span></li>
+                        <li><span>Monday - Friday</span> <span>9:00 AM - 7:00 PM IST</span></li>
+                        <li><span>Saturday</span> <span>10:00 AM - 5:00 PM IST</span></li>
                         <li><span>Sunday</span> <span>Closed</span></li>
                     </ul>
                 </div>
@@ -808,9 +804,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     <div style="text-align: center; padding: 2rem;">
                         <i class="fas fa-map-marked-alt" style="font-size: 3rem; margin-bottom: 1rem; color: var(--light-green);"></i>
                         <h3 style="color: var(--dark-green); margin-bottom: 1rem;">Our Location</h3>
-                        <p>123 News Street, Media City, MC 12345</p>
+                        <p>Express Media Towers, Bandra Kurla Complex (BKC), Mumbai, Maharashtra 400051, India</p>
                         <p style="margin-top: 1rem;">
-                            <a href="https://maps.google.com/?q=123+News+Street+Media+City" style="color: var(--light-green); text-decoration: none;">
+                            <a href="https://maps.google.com/?q=Bandra+Kurla+Complex+Mumbai+400051" target="_blank" rel="noopener" style="color: var(--light-green); text-decoration: none;">
                                 <i class="fas fa-directions"></i> Get Directions
                             </a>
                         </p>
@@ -839,17 +835,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>You can submit news tips through our contact form by selecting "News Tip" as the subject, or email us directly at tips@newsportal.com. Please include as much detail as possible and any supporting documents.</p>
+                        <p>You can submit news tips through our contact form by selecting "News Tip" as the subject, or email us directly at tips@newshub.in. Please include as much detail as possible and any supporting documents.</p>
                     </div>
                 </div>
                 
                 <div class="faq-item">
                     <div class="faq-question">
-                        <span>How can I advertise with NewsPortal?</span>
+                        <span>How can I advertise with News Hub?</span>
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>For advertising inquiries, please select "Advertisement" in the contact form or email ads@newsportal.com. Our advertising team will provide you with our media kit, rates, and available opportunities.</p>
+                        <p>For advertising inquiries, please select "Advertisement" in the contact form or email ads@newshub.in. Our advertising team will provide you with our media kit, rates, and available opportunities.</p>
                     </div>
                 </div>
                 
@@ -859,7 +855,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>If you've found an error in one of our articles, please contact our editorial team at editorial@newsportal.com with the article title, URL, and details about the correction needed. We appreciate your help in maintaining accuracy.</p>
+                        <p>If you've found an error in one of our articles, please contact our editorial team at editorial@newshub.in with the article title, URL, and details about the correction needed. We appreciate your help in maintaining accuracy.</p>
                     </div>
                 </div>
                 
@@ -869,64 +865,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>Yes, we accept guest contributions from qualified writers and subject matter experts. Please send your pitch, writing samples, and credentials to contributions@newsportal.com. Please review our editorial guidelines before submitting.</p>
+                        <p>Yes, we accept guest contributions from qualified writers and subject matter experts. Please send your pitch, writing samples, and credentials to editorial@newshub.in. Please review our editorial guidelines before submitting.</p>
                     </div>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- Footer 
-    <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-content">
-                <div class="footer-section">
-                    <h3>NewsPortal</h3>
-                    <p>Your trusted source for the latest news, updates, and insights from around the world. Delivering accurate and timely journalism.</p>
-                    <div class="social-icons">
-                        <a href="#"><i class="fab fa-facebook-f"></i></a>
-                        <a href="#"><i class="fab fa-twitter"></i></a>
-                        <a href="#"><i class="fab fa-instagram"></i></a>
-                        <a href="#"><i class="fab fa-linkedin-in"></i></a>
-                    </div>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Quick Links</h3>
-                    <a href="index.php">Home</a>
-                    <a href="trending.php">Trending News</a>
-                    <a href="index.php">Categories</a>
-                    <a href="about.php">About Us</a>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Legal</h3>
-                    <a href="privacy.php">Privacy Policy</a>
-                    <a href="terms.php">Terms of Service</a>
-                    <a href="cookies.php">Cookie Policy</a>
-                    <a href="gdpr.php">GDPR Compliance</a>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Contact Info</h3>
-                    <p><i class="fas fa-map-marker-alt"></i> 123 News Street, Media City</p>
-                    <p><i class="fas fa-phone"></i> +1 (555) 123-4567</p>
-                    <p><i class="fas fa-envelope"></i> contact@newsportal.com</p>
-                </div>
-            </div>
-            
-            <div class="footer-bottom">
-                <p>&copy; <?php echo date('Y'); ?> NewsPortal. All rights reserved. | Designed with <i class="fas fa-heart" style="color: #71B280;"></i></p>
-            </div>
-        </div>
-    </footer>-->
+    <?php include __DIR__ . '/includes/footer.php'; ?>
 
     <script>
-        // Mobile Menu Toggle
-        document.getElementById('mobileMenuBtn').addEventListener('click', function() {
-            document.getElementById('navMenu').classList.toggle('active');
-        });
-        
         // FAQ Accordion
         document.querySelectorAll('.faq-question').forEach(question => {
             question.addEventListener('click', () => {
@@ -977,13 +925,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
             });
         }
-        
-        // Close mobile menu when clicking on a link
-        document.querySelectorAll('.nav-menu a').forEach(link => {
-            link.addEventListener('click', function() {
-                document.getElementById('navMenu').classList.remove('active');
-            });
-        });
     </script>
 </body>
 </html>

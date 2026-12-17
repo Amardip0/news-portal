@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, 'login.php');
 $admin_id = (int)$adminRow['id'];
@@ -59,6 +60,7 @@ while ($col = $table_check->fetch_assoc()) {
 }
 
 $has_approved_at = in_array('approved_at', $news_columns);
+$has_rejected_at = in_array('rejected_at', $news_columns);
 $has_status = in_array('status', $news_columns);
 
 // Handle approval/rejection (CSRF protected)
@@ -85,24 +87,31 @@ if ($action && $id > 0) {
         }
 
         if ($stmt->execute()) {
-            if (!empty($article_info['author_id']) && table_exists($conn, 'author_notifications')) {
-                $notifTitle = 'Article Approved';
-                $notifMsg = 'Your article "' . $article_info['title'] . '" has been approved and published.';
-                $n_stmt = $conn->prepare("INSERT INTO author_notifications (author_id, title, message, created_at) VALUES (?, ?, ?, NOW())");
-                if ($n_stmt) {
-                    $n_stmt->bind_param("iss", $article_info['author_id'], $notifTitle, $notifMsg);
-                    $n_stmt->execute();
-                    $n_stmt->close();
+            if (!empty($article_info['author_id'])) {
+                sync_author_article_count($conn, (int)$article_info['author_id']);
+                if (table_exists($conn, 'author_notifications')) {
+                    $notifTitle = 'Article Approved';
+                    $notifMsg = 'Your article "' . $article_info['title'] . '" has been approved and published.';
+                    $n_stmt = $conn->prepare("INSERT INTO author_notifications (author_id, title, message, created_at) VALUES (?, ?, ?, NOW())");
+                    if ($n_stmt) {
+                        $n_stmt->bind_param("iss", $article_info['author_id'], $notifTitle, $notifMsg);
+                        $n_stmt->execute();
+                        $n_stmt->close();
+                    }
                 }
             }
-            $_SESSION['message'] = "Article approved successfully!";
+            $notifyStats = nh_notify_users_for_published_news($conn, $id);
+            $_SESSION['message'] = "Article approved! Notified {$notifyStats['notified']} reader(s) & sent {$notifyStats['emailed']} email(s).";
         }
         $stmt->close();
         header("Location: approve-news.php");
         exit;
     } elseif ($action === 'reject') {
-        if ($has_status) {
+        if ($has_status && $has_rejected_at) {
             $stmt = $conn->prepare("UPDATE news SET status = 'rejected', rejected_at = NOW() WHERE id = ?");
+            $stmt->bind_param("i", $id);
+        } elseif ($has_status) {
+            $stmt = $conn->prepare("UPDATE news SET status = 'rejected' WHERE id = ?");
             $stmt->bind_param("i", $id);
         } else {
             $stmt = $conn->prepare("DELETE FROM news WHERE id = ?");
@@ -110,14 +119,17 @@ if ($action && $id > 0) {
         }
 
         if ($stmt->execute()) {
-            if (!empty($article_info['author_id']) && table_exists($conn, 'author_notifications')) {
-                $notifTitle = 'Article Rejected';
-                $notifMsg = 'Your article "' . $article_info['title'] . '" has been rejected. Please review our guidelines.';
-                $n_stmt = $conn->prepare("INSERT INTO author_notifications (author_id, title, message, created_at) VALUES (?, ?, ?, NOW())");
-                if ($n_stmt) {
-                    $n_stmt->bind_param("iss", $article_info['author_id'], $notifTitle, $notifMsg);
-                    $n_stmt->execute();
-                    $n_stmt->close();
+            if (!empty($article_info['author_id'])) {
+                sync_author_article_count($conn, (int)$article_info['author_id']);
+                if (table_exists($conn, 'author_notifications')) {
+                    $notifTitle = 'Article Rejected';
+                    $notifMsg = 'Your article "' . $article_info['title'] . '" has been rejected. Please review our guidelines.';
+                    $n_stmt = $conn->prepare("INSERT INTO author_notifications (author_id, title, message, created_at) VALUES (?, ?, ?, NOW())");
+                    if ($n_stmt) {
+                        $n_stmt->bind_param("iss", $article_info['author_id'], $notifTitle, $notifMsg);
+                        $n_stmt->execute();
+                        $n_stmt->close();
+                    }
                 }
             }
             $_SESSION['message'] = "Article rejected successfully!";
@@ -128,18 +140,12 @@ if ($action && $id > 0) {
     }
 }
 
-// Build query based on available columns
-if($has_approved_at && $has_status) {
-    // Modern: Articles that are pending or draft and not approved
-    $where_clause = "WHERE (n.status = 'pending' OR n.status = 'draft') AND n.approved_at IS NULL";
-} elseif($has_approved_at) {
-    // Has approved_at but no status
-    $where_clause = "WHERE n.approved_at IS NULL";
-} elseif($has_status) {
-    // Has status but no approved_at
+// Build query based on available columns (author drafts stay private until submitted as pending)
+if($has_status) {
     $where_clause = "WHERE n.status = 'pending'";
+} elseif($has_approved_at) {
+    $where_clause = "WHERE n.approved_at IS NULL";
 } else {
-    // Basic table - all articles need approval
     $where_clause = "";
 }
 
@@ -156,15 +162,12 @@ $pending_articles = $conn->query("
 $approved_count = 0;
 $pending_count = 0;
 
-if($has_approved_at && $has_status) {
-    $approved_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE status = 'published' AND approved_at IS NOT NULL")->fetch_assoc()['count'];
-    $pending_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE (status = 'pending' OR status = 'draft') AND approved_at IS NULL")->fetch_assoc()['count'];
+if($has_status) {
+    $approved_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE status = 'published'")->fetch_assoc()['count'];
+    $pending_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE status = 'pending'")->fetch_assoc()['count'];
 } elseif($has_approved_at) {
     $approved_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE approved_at IS NOT NULL")->fetch_assoc()['count'];
     $pending_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE approved_at IS NULL")->fetch_assoc()['count'];
-} elseif($has_status) {
-    $approved_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE status = 'published'")->fetch_assoc()['count'];
-    $pending_count = $conn->query("SELECT COUNT(*) as count FROM news WHERE status = 'pending'")->fetch_assoc()['count'];
 } else {
     // Basic table - assume all are pending
     $total_count = $conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()['count'];
@@ -1064,7 +1067,7 @@ function viewArticle(id, title) {
                         <p style="margin-top: 5px;">${escApproveHtml(error.message)}</p>
                     </div>
                     <p>You can view the article directly:</p>
-                    <a href="../view-news.php?id=${Number(id)}" target="_blank" class="btn-action btn-view" style="width: 100%;">
+                    <a href="../article.php?id=${Number(id)}" target="_blank" class="btn-action btn-view" style="width: 100%;">
                         <i class="fas fa-external-link-alt"></i> View Full Article
                     </a>
                 `;
@@ -1091,15 +1094,37 @@ document.addEventListener('keydown', function(e) {
     }
 });
 
-// Auto-refresh every 60 seconds only when modal is closed
-<?php if($pending_count > 0): ?>
-setInterval(function() {
-    const modal = document.getElementById('articleModal');
-    if (!modal || modal.style.display !== 'flex') {
-        location.reload();
-    }
-}, 60000);
-<?php endif; ?>
+// Real-time async check for pending article changes without forcing page reload
+(function() {
+    let initialPendingNews = <?= (int)$pending_count ?>;
+    setInterval(async function() {
+        if (document.hidden) return;
+        const modal = document.getElementById('articleModal');
+        if (modal && modal.style.display === 'flex') return;
+        try {
+            const res = await fetch('../api/admin-live.php?mode=sidebar', { cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data || !data.success) return;
+            const latest = Number(data.pending_news || 0);
+            if (latest !== initialPendingNews && !document.getElementById('livePendingBanner')) {
+                const banner = document.createElement('div');
+                banner.id = 'livePendingBanner';
+                banner.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:#134E5E;color:#fff;padding:12px 18px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.2);display:flex;align-items:center;gap:12px;font-size:14px;';
+                const msg = document.createElement('span');
+                msg.textContent = 'Pending articles updated (' + latest + ' in queue).';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = 'Refresh Queue';
+                btn.style.cssText = 'background:#71B280;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:600;';
+                btn.onclick = () => location.reload();
+                banner.appendChild(msg);
+                banner.appendChild(btn);
+                document.body.appendChild(banner);
+            }
+        } catch (e) {}
+    }, 20000);
+})();
 </script>
 </body>
 </html>

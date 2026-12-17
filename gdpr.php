@@ -13,7 +13,7 @@ require_once __DIR__ . '/config/database.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body class="bg-[#F0F7F1] min-h-screen flex flex-col">
-    <?php include __DIR__ . '/includes/navbar.php'; ?>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <div class="container mx-auto px-4 py-8 max-w-4xl flex-grow">
         <div class="bg-white rounded-2xl shadow-md p-8 border border-[#d6e8d9]">
@@ -112,7 +112,7 @@ require_once __DIR__ . '/config/database.php';
                 <section>
                     <h2 class="text-xl font-semibold text-gray-800 mb-3">9. Contact Us</h2>
                     <p class="text-gray-600">If you have any questions about our GDPR compliance or wish to exercise any of your rights, please contact us at:</p>
-                    <p class="text-[#134E5E] font-medium mt-2">gdpr@newsnesthub.com</p>
+                    <p class="text-[#134E5E] font-medium mt-2">privacy@newshub.in</p>
                 </section>
             </div>
         </div>

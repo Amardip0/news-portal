@@ -1280,17 +1280,16 @@ $estimated_time = ceil(($reading_stats['total_words'] ?? 0) / 200);
                 while($news = $res->fetch_assoc()): 
                     $counter++;
                     $bookmark_date = date('M d, Y', strtotime($news['bookmarked_date']));
-                    $image_path = !empty($news['image']) ? resolve_media_url($news['image']) : '';
+                    $image_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
+                    $fallback_svg = app_url('assets/images/news-fallback.svg');
                     $author_initials = strtoupper(substr($news['author_name'] ?? 'N', 0, 2));
                 ?>
                     <div class="bookmark-card" style="animation-delay: <?= $counter * 0.1 ?>s">
                         <div class="card-image">
-                            <?php if(!empty($news['image'])): ?>
-                                <img src="<?= htmlspecialchars($image_path) ?>" 
-                                     alt="<?= htmlspecialchars($news['title']) ?>"
-                                     loading="lazy"
-                                     onerror="this.style.display='none'; this.parentElement.classList.add('no-image');">
-                            <?php endif; ?>
+                            <img src="<?= htmlspecialchars($image_path) ?>" 
+                                 alt="<?= htmlspecialchars($news['title']) ?>"
+                                 loading="lazy"
+                                 onerror="this.onerror=null; this.src='<?= htmlspecialchars($fallback_svg) ?>';">
                             <div class="image-overlay"></div>
                             
                             <div class="card-badge">
@@ -1306,7 +1305,7 @@ $estimated_time = ceil(($reading_stats['total_words'] ?? 0) / 200);
                         
                         <div class="card-content">
                             <h3 class="card-title">
-                                <a href="../view-news.php?id=<?= $news['id']; ?>">
+                                <a href="../article.php?id=<?= $news['id']; ?>">
                                     <?= htmlspecialchars($news['title']); ?>
                                 </a>
                             </h3>
@@ -1342,7 +1341,7 @@ $estimated_time = ceil(($reading_stats['total_words'] ?? 0) / 200);
                             </div>
                             
                             <div class="card-actions">
-                                <a href="../view-news.php?id=<?= $news['id']; ?>" class="btn-read">
+                                <a href="../article.php?id=<?= $news['id']; ?>" class="btn-read">
                                     <i class="fas fa-book-open"></i>
                                     Read Now
                                 </a>

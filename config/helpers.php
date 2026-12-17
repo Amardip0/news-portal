@@ -21,6 +21,15 @@ if (!function_exists('app_base_path')) {
             return $basePath;
         }
 
+        $envBase = getenv('APP_BASE_PATH');
+        if ($envBase !== false && trim((string)$envBase) !== '') {
+            $basePath = '/' . trim((string)$envBase, '/');
+            if ($basePath === '/') {
+                $basePath = '';
+            }
+            return $basePath;
+        }
+
         $docRoot = isset($_SERVER['DOCUMENT_ROOT']) ? str_replace('\\', '/', rtrim($_SERVER['DOCUMENT_ROOT'], '/\\')) : '';
         $appRoot = str_replace('\\', '/', rtrim(dirname(__DIR__), '/\\'));
 
@@ -47,15 +56,89 @@ if (!function_exists('app_url')) {
     }
 }
 
+if (!function_exists('app_public_origin')) {
+    /**
+     * Determine full origin (https://domain) across localhost WAMP, Render, Vercel, and proxies.
+     */
+    function app_public_origin()
+    {
+        foreach (['APP_URL', 'RENDER_EXTERNAL_URL'] as $envKey) {
+            $v = trim((string)(getenv($envKey) ?: ''));
+            if ($v !== '' && preg_match('#^https?://#i', $v)) {
+                return rtrim($v, '/');
+            }
+        }
+        $vercel = trim((string)(getenv('VERCEL_URL') ?: ''));
+        if ($vercel !== '') {
+            return 'https://' . preg_replace('#^https?://#i', '', rtrim($vercel, '/'));
+        }
+
+        $fwdProto = strtolower(trim((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+        $isHttps = ($fwdProto === 'https') || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ((int)($_SERVER['SERVER_PORT'] ?? 80) === 443);
+        $scheme = $isHttps ? 'https' : 'http';
+        $host = trim((string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ($_SERVER['HTTP_HOST'] ?? 'localhost')));
+        if ($host === '') {
+            $host = 'localhost';
+        }
+        return $scheme . '://' . $host;
+    }
+}
+
+if (!function_exists('app_full_url')) {
+    /**
+     * Build an absolute clickable URL (for emails, redirects, and cloud deployments).
+     */
+    function app_full_url($path = '')
+    {
+        $pathStr = (string)$path;
+        if (preg_match('#^https?://#i', $pathStr)) {
+            return $pathStr;
+        }
+
+        // If an explicit cloud URL is configured, anchor links directly to it
+        foreach (['APP_URL', 'RENDER_EXTERNAL_URL', 'VERCEL_URL'] as $envKey) {
+            $envVal = trim((string)(getenv($envKey) ?: ''));
+            if ($envVal !== '') {
+                $baseUrl = rtrim($envVal, '/');
+                if (!preg_match('#^https?://#i', $baseUrl)) {
+                    $baseUrl = 'https://' . $baseUrl;
+                }
+                return $baseUrl . '/' . ltrim($pathStr, '/');
+            }
+        }
+
+        return app_public_origin() . app_url($pathStr);
+    }
+}
+
+if (!function_exists('ensure_user_preferences_columns')) {
+    function ensure_user_preferences_columns($conn)
+    {
+        static $done = false;
+        if ($done || !($conn instanceof mysqli)) {
+            return;
+        }
+        $done = true;
+        $c1 = @$conn->query("SHOW COLUMNS FROM users LIKE 'favorite_categories'");
+        if ($c1 && $c1->num_rows === 0) {
+            @$conn->query("ALTER TABLE users ADD COLUMN favorite_categories TEXT NULL");
+        }
+        $c2 = @$conn->query("SHOW COLUMNS FROM users LIKE 'email_alerts'");
+        if ($c2 && $c2->num_rows === 0) {
+            @$conn->query("ALTER TABLE users ADD COLUMN email_alerts TINYINT(1) NOT NULL DEFAULT 1");
+        }
+    }
+}
+
 if (!function_exists('resolve_media_url')) {
     /**
-     * Normalize stored media/image paths (handles legacy '/new/uploads/...', 'uploads/...', etc.)
+     * Normalize stored media/image paths and fall back to animated NewsHub editorial visual (never a random news photo).
      */
-    function resolve_media_url($path, $default = 'uploads/news/1.jpg')
+    function resolve_media_url($path, $default = 'assets/images/news-fallback.svg')
     {
         $path = trim((string)($path ?? ''));
         if ($path === '') {
-            $path = $default;
+            return app_url(ltrim((string)$default, '/'));
         }
 
         if (preg_match('#^https?://#i', $path) || strpos($path, 'data:') === 0) {
@@ -67,8 +150,8 @@ if (!function_exists('resolve_media_url')) {
         $clean = ltrim($clean, '/');
 
         // If just a filename was stored, try common upload folders
+        $appRoot = dirname(__DIR__);
         if (strpos($clean, '/') === false) {
-            $appRoot = dirname(__DIR__);
             if (file_exists($appRoot . '/uploads/news/' . $clean)) {
                 $clean = 'uploads/news/' . $clean;
             } elseif (file_exists($appRoot . '/uploads/articles/' . $clean)) {
@@ -79,19 +162,42 @@ if (!function_exists('resolve_media_url')) {
                 $clean = 'uploads/authors/' . $clean;
             }
         } else {
-            // If DB points to uploads/articles/... that doesn't exist, check uploads/news/... and vice versa
-            $appRoot = dirname(__DIR__);
+            // If DB points to a subfolder file that moved or was normalized, search known folders
             if (!file_exists($appRoot . '/' . $clean)) {
                 $basename = basename($clean);
                 if (file_exists($appRoot . '/uploads/news/' . $basename)) {
                     $clean = 'uploads/news/' . $basename;
                 } elseif (file_exists($appRoot . '/uploads/articles/' . $basename)) {
                     $clean = 'uploads/articles/' . $basename;
+                } elseif (file_exists($appRoot . '/uploads/profiles/' . $basename)) {
+                    $clean = 'uploads/profiles/' . $basename;
+                } elseif (file_exists($appRoot . '/uploads/authors/' . $basename)) {
+                    $clean = 'uploads/authors/' . $basename;
                 }
             }
         }
 
+        // Final safety fallback to animated editorial asset if file is missing on disk
+        if ($clean === '' || !file_exists($appRoot . '/' . $clean)) {
+            $clean = ltrim((string)$default, '/');
+        }
+
         return app_url($clean);
+    }
+}
+
+if (!function_exists('has_valid_media_file')) {
+    function has_valid_media_file($path)
+    {
+        $path = trim((string)($path ?? ''));
+        if ($path === '') {
+            return false;
+        }
+        if (preg_match('#^https?://#i', $path) || strpos($path, 'data:') === 0) {
+            return true;
+        }
+        $resolved = resolve_media_url($path, 'assets/images/news-fallback.svg');
+        return strpos($resolved, 'news-fallback.svg') === false;
     }
 }
 
@@ -218,10 +324,54 @@ if (!function_exists('handle_image_upload')) {
     }
 }
 
+if (!function_exists('get_news_categories')) {
+    /**
+     * Canonical article categories sourced from database + core defaults (excludes 'Home'/'All').
+     */
+    function get_news_categories($conn)
+    {
+        $canonical = ['World', 'Business', 'Technology', 'Health', 'Sports', 'Entertainment', 'Science', 'Environment', 'Politics'];
+        $found = [];
+        if ($conn && table_exists($conn, 'categories')) {
+            $res = $conn->query("SELECT name FROM categories ORDER BY name ASC");
+            while ($res && ($row = $res->fetch_assoc())) {
+                $name = trim((string)($row['name'] ?? ''));
+                if ($name !== '' && strcasecmp($name, 'Home') !== 0 && strcasecmp($name, 'All') !== 0) {
+                    $found[] = $name;
+                }
+            }
+        }
+        $merged = array_values(array_unique(array_merge($canonical, $found)));
+        sort($merged, SORT_NATURAL | SORT_FLAG_CASE);
+        return $merged;
+    }
+}
+
+if (!function_exists('sync_author_article_count')) {
+    /**
+     * Synchronize authors.total_articles to actual published article count in news.
+     */
+    function sync_author_article_count($conn, $author_id)
+    {
+        $author_id = (int)$author_id;
+        if (!$conn || $author_id <= 0) {
+            return;
+        }
+        if ($stmt = $conn->prepare("UPDATE authors SET total_articles = (SELECT COUNT(*) FROM news WHERE author_id = ? AND status = 'published') WHERE id = ?")) {
+            $stmt->bind_param('ii', $author_id, $author_id);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+}
+
 if (!function_exists('table_exists')) {
     function table_exists($conn, $tableName)
     {
-        $stmt = $conn->prepare("SHOW TABLES LIKE ?");
+        if (!$conn || !preg_match('/^[a-zA-Z0-9_]+$/', (string)$tableName)) {
+            return false;
+        }
+        $stmt = $conn->prepare("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1");
         if (!$stmt) {
             return false;
         }
@@ -244,6 +394,9 @@ if (!function_exists('require_admin_auth')) {
     {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
+        }
+        if (function_exists('enforce_admin_portal_access')) {
+            enforce_admin_portal_access(false, $isJson);
         }
         $adminId = (int)($_SESSION['admin_id'] ?? 0);
         if (empty($_SESSION['admin']) || $adminId <= 0) {
@@ -296,6 +449,9 @@ if (!function_exists('require_author_auth')) {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
+        if (function_exists('enforce_author_portal_access')) {
+            enforce_author_portal_access(false, $isJson);
+        }
         $authorId = (int)($_SESSION['author_id'] ?? 0);
         if ($authorId <= 0 || ($_SESSION['author_role'] ?? '') !== 'author') {
             if ($isJson) {
@@ -305,7 +461,7 @@ if (!function_exists('require_author_auth')) {
             exit;
         }
 
-        $stmt = $conn->prepare("SELECT id, name, email, author_status, profile_picture FROM authors WHERE id = ? LIMIT 1");
+        $stmt = $conn->prepare("SELECT id, name, email, author_status, profile_picture, session_timeout FROM authors WHERE id = ? LIMIT 1");
         $authorRow = null;
         if ($stmt) {
             $stmt->bind_param('i', $authorId);
@@ -317,12 +473,37 @@ if (!function_exists('require_author_auth')) {
 
         $statusLower = strtolower((string)($authorRow['author_status'] ?? ''));
         if (!$authorRow || !in_array($statusLower, ['active', 'approved'], true)) {
-            unset($_SESSION['author_id'], $_SESSION['author_name'], $_SESSION['author_email'], $_SESSION['author_status'], $_SESSION['author_role'], $_SESSION['profile_pic']);
+            unset($_SESSION['author_id'], $_SESSION['author_name'], $_SESSION['author_email'], $_SESSION['author_status'], $_SESSION['author_role'], $_SESSION['profile_pic'], $_SESSION['author_last_activity']);
             if ($isJson) {
                 json_response(['success' => false, 'error' => 'Author account not active'], 403);
             }
             header('Location: ' . $loginUrl);
             exit;
+        }
+
+        // Enforce author-configured session inactivity timeout
+        $timeoutMins = max(5, (int)($authorRow['session_timeout'] ?? 60));
+        $lastActivity = (int)($_SESSION['author_last_activity'] ?? time());
+        if ((time() - $lastActivity) > ($timeoutMins * 60)) {
+            unset($_SESSION['author_id'], $_SESSION['author_name'], $_SESSION['author_email'], $_SESSION['author_status'], $_SESSION['author_role'], $_SESSION['profile_pic'], $_SESSION['author_last_activity']);
+            if ($isJson) {
+                json_response(['success' => false, 'error' => 'Session expired due to inactivity'], 401);
+            }
+            header('Location: ' . $loginUrl);
+            exit;
+        }
+        $_SESSION['author_last_activity'] = time();
+
+        // Sync active session tracking if author_sessions table exists
+        if (table_exists($conn, 'author_sessions')) {
+            $sid = session_id();
+            $ip  = function_exists('get_client_ip') ? get_client_ip() : ($_SERVER['REMOTE_ADDR'] ?? '');
+            $ua  = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+            if ($sStmt = $conn->prepare("INSERT INTO author_sessions (author_id, session_id, ip_address, user_agent, last_active, created_at) VALUES (?, ?, ?, ?, NOW(), NOW()) ON DUPLICATE KEY UPDATE last_active = NOW(), ip_address = VALUES(ip_address), user_agent = VALUES(user_agent)")) {
+                $sStmt->bind_param('isss', $authorId, $sid, $ip, $ua);
+                $sStmt->execute();
+                $sStmt->close();
+            }
         }
 
         return $authorRow;
@@ -373,154 +554,18 @@ if (!function_exists('require_user_auth')) {
 if (!function_exists('column_exists')) {
     function column_exists($conn, $tableName, $columnName)
     {
-        if (!preg_match('/^[a-zA-Z0-9_]+$/', $tableName)) {
+        if (!$conn || !preg_match('/^[a-zA-Z0-9_]+$/', (string)$tableName) || !preg_match('/^[a-zA-Z0-9_]+$/', (string)$columnName)) {
             return false;
         }
-        $stmt = $conn->prepare("SHOW COLUMNS FROM `{$tableName}` LIKE ?");
+        $stmt = $conn->prepare("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1");
         if (!$stmt) {
             return false;
         }
-        $stmt->bind_param('s', $columnName);
+        $stmt->bind_param('ss', $tableName, $columnName);
         $stmt->execute();
         $res = $stmt->get_result();
         $exists = $res && $res->num_rows > 0;
         $stmt->close();
         return $exists;
-    }
-}
-
-if (!function_exists('require_admin_auth')) {
-    /**
-     * Enforce admin authentication, active DB status, and optional superadmin permission.
-     *
-     * @return array Verified admin row ['id', 'name', 'email', 'role', 'status', 'is_main_admin']
-     */
-    function require_admin_auth($conn, $loginUrl = 'login.php', $isJson = false, $requireSuperAdmin = false)
-    {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        $adminId = (int)($_SESSION['admin_id'] ?? 0);
-        if (empty($_SESSION['admin']) || $adminId <= 0) {
-            if ($isJson) {
-                json_response(['success' => false, 'error' => 'Unauthorized'], 401);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        $stmt = $conn->prepare("SELECT id, name, email, role, status, is_main_admin FROM admin WHERE id = ? LIMIT 1");
-        $adminRow = null;
-        if ($stmt) {
-            $stmt->bind_param('i', $adminId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $adminRow = $res ? $res->fetch_assoc() : null;
-            $stmt->close();
-        }
-
-        if (!$adminRow || strtolower((string)($adminRow['status'] ?? 'active')) !== 'active') {
-            unset($_SESSION['admin'], $_SESSION['admin_id'], $_SESSION['admin_name'], $_SESSION['admin_email'], $_SESSION['admin_role']);
-            if ($isJson) {
-                json_response(['success' => false, 'error' => 'Admin account inactive or unauthorized'], 403);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        $isSuper = ($adminRow['role'] === 'superadmin') || ((int)($adminRow['is_main_admin'] ?? 0) === 1);
-        if ($requireSuperAdmin && !$isSuper) {
-            if ($isJson) {
-                json_response(['success' => false, 'error' => 'Superadmin permission required'], 403);
-            }
-            http_response_code(403);
-            die('Forbidden: Superadmin permission required.');
-        }
-
-        $_SESSION['admin_role'] = $adminRow['role'] ?? 'admin';
-        return $adminRow;
-    }
-}
-
-if (!function_exists('require_author_auth')) {
-    /**
-     * Enforce author authentication and active/approved status in DB.
-     */
-    function require_author_auth($conn, $loginUrl = 'login.php', $isJson = false)
-    {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        $authorId = (int)($_SESSION['author_id'] ?? 0);
-        if ($authorId <= 0 || ($_SESSION['author_role'] ?? '') !== 'author') {
-            if ($isJson) {
-                json_response(['success' => false, 'error' => 'Unauthorized'], 401);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        $stmt = $conn->prepare("SELECT id, name, email, author_status, profile_picture FROM authors WHERE id = ? LIMIT 1");
-        $authorRow = null;
-        if ($stmt) {
-            $stmt->bind_param('i', $authorId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $authorRow = $res ? $res->fetch_assoc() : null;
-            $stmt->close();
-        }
-
-        $statusLower = strtolower((string)($authorRow['author_status'] ?? ''));
-        if (!$authorRow || !in_array($statusLower, ['active', 'approved'], true)) {
-            unset($_SESSION['author_id'], $_SESSION['author_name'], $_SESSION['author_email'], $_SESSION['author_status'], $_SESSION['author_role'], $_SESSION['profile_pic']);
-            if ($isJson) {
-                json_response(['success' => false, 'error' => 'Author account not active'], 403);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        return $authorRow;
-    }
-}
-
-if (!function_exists('require_user_auth')) {
-    /**
-     * Enforce logged-in reader authentication against users table.
-     */
-    function require_user_auth($conn, $loginUrl = 'user/login.php', $isJson = false)
-    {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        $userId = (int)($_SESSION['user_id'] ?? 0);
-        if ($userId <= 0) {
-            if ($isJson) {
-                json_response(['success' => false, 'message' => 'Unauthorized'], 401);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        $stmt = $conn->prepare("SELECT id, name, email, profile_picture FROM users WHERE id = ? LIMIT 1");
-        $userRow = null;
-        if ($stmt) {
-            $stmt->bind_param('i', $userId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $userRow = $res ? $res->fetch_assoc() : null;
-            $stmt->close();
-        }
-
-        if (!$userRow) {
-            unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email']);
-            if ($isJson) {
-                json_response(['success' => false, 'message' => 'Unauthorized'], 401);
-            }
-            header('Location: ' . $loginUrl);
-            exit;
-        }
-
-        return $userRow;
     }
 }

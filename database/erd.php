@@ -218,41 +218,49 @@ require_admin_auth($conn, '../admin/login.php', false, true);
     </style>
 </head>
 <body>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
+    <div class="main-content">
     <!-- Navigation -->
-    <nav class="gradient-bg text-white py-4 px-6 shadow-lg sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <a href="schema-viewer.php" class="hover:text-[#9CCB86] transition-colors">
-                        <i class="fas fa-arrow-left text-xl"></i>
-                    </a>
-                    <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
-                        <i class="fas fa-project-diagram"></i>
-                    </div>
-                    <div>
-                        <h1 class="text-2xl font-bold">ER Diagram</h1>
-                        <p class="text-sm text-white/80">Entity Relationship Diagram - News Hub</p>
-                    </div>
+    <nav class="gradient-bg text-white py-4 px-6 rounded-2xl shadow-lg mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <a href="schema-viewer.php" class="hover:text-[#9CCB86] transition-colors" title="Back to Schema Viewer">
+                    <i class="fas fa-arrow-left text-xl"></i>
+                </a>
+                <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
+                    <i class="fas fa-project-diagram"></i>
                 </div>
-                <div class="flex items-center space-x-4">
-                    <button onclick="exportDiagram()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-download"></i>
-                        <span>Export</span>
-                    </button>
-                    <button onclick="toggleView()" id="toggleViewBtn" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-exchange-alt"></i>
-                        <span>Switch View</span>
-                    </button>
-                    <button onclick="window.print()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-print"></i>
-                        <span>Print</span>
-                    </button>
+                <div>
+                    <h1 class="text-2xl font-bold">ER Diagram</h1>
+                    <p class="text-sm text-white/80">Entity Relationship Diagram - News Hub</p>
                 </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="schema-viewer.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-database"></i>
+                    <span>Schema</span>
+                </a>
+                <a href="table-preview.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-table"></i>
+                    <span>Tables</span>
+                </a>
+                <button onclick="exportDiagram()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-download"></i>
+                    <span>Export</span>
+                </button>
+                <button onclick="toggleView()" id="toggleViewBtn" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-exchange-alt"></i>
+                    <span>Switch View</span>
+                </button>
+                <button onclick="window.print()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-print"></i>
+                    <span>Print</span>
+                </button>
             </div>
         </div>
     </nav>
 
-    <div class="max-w-7xl mx-auto px-4 py-8">
+    <div>
         <!-- Header -->
         <div class="mb-8">
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -589,23 +597,23 @@ require_admin_auth($conn, '../admin/login.php', false, true);
         <div class="card-shadow rounded-2xl p-6 bg-white animate-fadeIn">
             <h3 class="text-xl font-bold text-[#134E5E] mb-6">Quick Navigation</h3>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <a href="schema-viewer.php" class="p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl border border-blue-200 hover:border-blue-300 transition-all duration-200 text-center group">
-                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+                <a href="schema-viewer.php" class="p-4 bg-[#F0F7F1] rounded-xl border border-[#cce3d0] hover:border-[#71B280] transition-all duration-200 text-center group">
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#134E5E] to-[#71B280] flex items-center justify-center text-white group-hover:scale-110 transition-transform">
                         <i class="fas fa-table"></i>
                     </div>
                     <div class="font-medium text-gray-800">Database Schema</div>
                     <div class="text-sm text-gray-600 mt-1">View all tables</div>
                 </a>
                 
-                <a href="table-preview.php" class="p-4 bg-gradient-to-br from-green-50 to-green-100 rounded-xl border border-green-200 hover:border-green-300 transition-all duration-200 text-center group">
-                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+                <a href="table-preview.php" class="p-4 bg-[#F0F7F1] rounded-xl border border-[#cce3d0] hover:border-[#71B280] transition-all duration-200 text-center group">
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#134E5E] to-[#71B280] flex items-center justify-center text-white group-hover:scale-110 transition-transform">
                         <i class="fas fa-database"></i>
                     </div>
                     <div class="font-medium text-gray-800">Preview Data</div>
                     <div class="text-sm text-gray-600 mt-1">Browse table data</div>
                 </a>
                 
-                <button onclick="showSQLExport()" class="p-4 bg-gradient-to-br from-[#F0F7F1] to-[#e1efe3] rounded-xl border border-[#cce3d0] hover:border-[#71B280] transition-all duration-200 text-center group">
+                <button onclick="showSQLExport()" class="p-4 bg-[#F0F7F1] rounded-xl border border-[#cce3d0] hover:border-[#71B280] transition-all duration-200 text-center group">
                     <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#134E5E] to-[#71B280] flex items-center justify-center text-white group-hover:scale-110 transition-transform">
                         <i class="fas fa-file-export"></i>
                     </div>
@@ -613,12 +621,12 @@ require_admin_auth($conn, '../admin/login.php', false, true);
                     <div class="text-sm text-gray-600 mt-1">Generate scripts</div>
                 </button>
                 
-                <a href="../admin/dashboard.php" class="p-4 bg-gradient-to-br from-red-50 to-red-100 rounded-xl border border-red-200 hover:border-red-300 transition-all duration-200 text-center group">
-                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center text-white group-hover:scale-110 transition-transform">
+                <a href="../admin/dashboard.php" class="p-4 bg-[#F0F7F1] rounded-xl border border-[#cce3d0] hover:border-[#71B280] transition-all duration-200 text-center group">
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#134E5E] to-[#71B280] flex items-center justify-center text-white group-hover:scale-110 transition-transform">
                         <i class="fas fa-cog"></i>
                     </div>
                     <div class="font-medium text-gray-800">Admin Panel</div>
-                    <div class="text-sm text-gray-600 mt-1">Database management</div>
+                    <div class="text-sm text-gray-600 mt-1">Back to dashboard</div>
                 </a>
             </div>
         </div>
@@ -850,9 +858,9 @@ require_admin_auth($conn, '../admin/login.php', false, true);
                     style C fill:#3b82f6,color:#fff
                     style D fill:#10b981,color:#fff
                     style E fill:#f59e0b,color:#fff
-                    style F fill:#8b5cf6,color:#fff
+                    style F fill:#0d9488,color:#fff
                     style G fill:#ef4444,color:#fff
-                    style H fill:#ec4899,color:#fff
+                    style H fill:#2e8b57,color:#fff
             `;
             
             document.getElementById('loading').style.display = 'flex';
@@ -1097,5 +1105,6 @@ require_admin_auth($conn, '../admin/login.php', false, true);
             zoomContainer.style.cursor = 'grab';
         });
     </script>
+    </div>
 </body>
 </html>

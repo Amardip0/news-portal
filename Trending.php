@@ -94,9 +94,9 @@ $categories = [
       --text-light: #5D737E;
       --gradient-bg: linear-gradient(135deg, #134E5E 0%, #71B280 100%);
       --gradient-light: linear-gradient(135deg, #71B280 0%, #9CCB86 100%);
-      --trending-orange: #FF6B35;
-      --trending-red: #FF4757;
-      --trending-yellow: #FFD166;
+      --trending-orange: #2E8B57;
+      --trending-red: #134E5E;
+      --trending-yellow: #9CCB86;
     }
 
     body {
@@ -117,7 +117,7 @@ $categories = [
     }
 
     .trending-gradient {
-      background: linear-gradient(135deg, #FF6B35 0%, #FF4757 100%);
+      background: linear-gradient(135deg, #134E5E 0%, #2E8B57 100%);
     }
 
     .card-shadow {
@@ -165,20 +165,20 @@ $categories = [
 
     .fire-animation {
       animation: fire 1s infinite;
-      color: var(--trending-red);
+      color: #9CCB86;
     }
 
     /* Trending rank colors */
     .trending-1 {
-      background: linear-gradient(135deg, #FF6B35, #FF4757);
+      background: linear-gradient(135deg, #134E5E, #2E8B57);
     }
 
     .trending-2 {
-      background: linear-gradient(135deg, #FF9500, #FF6B35);
+      background: linear-gradient(135deg, #1b6575, #71B280);
     }
 
     .trending-3 {
-      background: linear-gradient(135deg, #FFD166, #FF9500);
+      background: linear-gradient(135deg, #d97706, #f59e0b);
     }
 
     .trending-4-10 {
@@ -187,18 +187,18 @@ $categories = [
 
     /* Heat map colors */
     .heat-high {
-      background-color: rgba(255, 71, 87, 0.2);
-      border-left: 4px solid #FF4757;
+      background-color: rgba(19, 78, 94, 0.08);
+      border-left: 4px solid #134E5E;
     }
 
     .heat-medium {
-      background-color: rgba(255, 107, 53, 0.15);
-      border-left: 4px solid #FF6B35;
+      background-color: rgba(46, 139, 87, 0.08);
+      border-left: 4px solid #2E8B57;
     }
 
     .heat-low {
-      background-color: rgba(255, 209, 102, 0.1);
-      border-left: 4px solid #FFD166;
+      background-color: rgba(113, 178, 128, 0.08);
+      border-left: 4px solid #71B280;
     }
 
     /* Custom scrollbar */
@@ -242,42 +242,13 @@ $categories = [
 </head>
 
 <body class="bg-gray-50">
-  <!-- Header -->
-  <header class="gradient-bg text-white shadow-lg">
-    <nav class="container mx-auto px-4 py-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center space-x-4">
-          <a href="index.php" class="flex items-center space-x-2">
-            <i class="fas fa-tree text-2xl"></i>
-            <h1 class="text-2xl font-bold">News Hub</h1>
-          </a>
-          <div class="hidden md:flex space-x-4">
-            <a href="index.php" class="hover:opacity-80 transition">Home</a>
-            <a href="trending.php" class="font-bold border-b-2 border-white">Trending</a>
-            <a href="user/bookmarks.php" class="hover:opacity-80 transition">Bookmarks</a>
-            <a href="user/profile.php" class="hover:opacity-80 transition">Profile</a>
-          </div>
-        </div>
-
-        <div class="flex items-center space-x-4">
-          <div class="relative">
-            <button class="flex items-center space-x-2 focus:outline-none">
-              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white font-semibold shadow-md">
-                <?= strtoupper(substr($user['name'] ?? 'U', 0, 1)) ?>
-              </div>
-              <span class="hidden md:inline"><?= htmlspecialchars($user['name'] ?? 'User') ?></span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </nav>
-  </header>
+  <?php include __DIR__ . '/includes/header.php'; ?>
 
   <!-- Main Content -->
   <main class="container mx-auto px-4 py-8">
     <!-- Hero Section -->
     <div class="mb-12">
-      <div class="bg-gradient-to-r from-[#134E5E] via-[#FF6B35] to-[#FF4757] rounded-2xl p-8 text-white shadow-xl mb-8">
+      <div class="bg-gradient-to-r from-[#07222b] via-[#134E5E] to-[#2E8B57] rounded-2xl p-8 text-white shadow-xl mb-8">
         <div class="flex flex-col md:flex-row items-center justify-between">
           <div class="md:w-2/3">
             <h1 class="text-4xl md:text-5xl font-bold mb-4 flex items-center gap-3">
@@ -317,7 +288,7 @@ $categories = [
     <!-- Trending Categories -->
     <div class="mb-12">
       <h2 class="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-        <i class="fas fa-hashtag text-[#FF6B35]"></i>
+        <i class="fas fa-hashtag text-[#2E8B57]"></i>
         Hot Categories
       </h2>
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -378,8 +349,9 @@ $categories = [
           elseif ($score > 20) $heat_class = 'heat-medium';
           else $heat_class = 'heat-low';
 
-          // Process image path
-          $image_path = !empty($news['image']) ? resolve_media_url($news['image']) : '';
+          // Process image path (animated SVG editorial fallback when missing)
+          $image_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
+          $fallback_svg = app_url('assets/images/news-fallback.svg');
         ?>
           <div class="relative bg-white rounded-2xl overflow-hidden card-shadow hover-lift <?= $heat_class ?>">
             <!-- Ranking Badge -->
@@ -390,22 +362,13 @@ $categories = [
             </div>
 
             <!-- News Image -->
-            <?php if (!empty($news['image'])): ?>
-              <div class="relative h-48 overflow-hidden">
-                <img src="<?= htmlspecialchars($image_path) ?>"
-                  alt="<?= htmlspecialchars($news['title']) ?>"
-                  class="w-full h-full object-cover transition-transform duration-500 hover:scale-110"
-                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-                <div class="w-full h-48 bg-gradient-to-br from-[#FF6B35] to-[#FF4757] flex items-center justify-center text-white" style="display:none;">
-                  <i class="fas fa-fire text-4xl opacity-70"></i>
-                </div>
-              </div>
-            <?php else: ?>
-              <div class="relative h-48 bg-gradient-to-br from-[#FF6B35] to-[#FF4757] flex items-center justify-center text-white">
-                <i class="fas fa-fire text-4xl opacity-70"></i>
-              </div>
-            <?php endif; ?>
+            <div class="relative h-48 overflow-hidden bg-[#0a2f3a]">
+              <img src="<?= htmlspecialchars($image_path) ?>"
+                alt="<?= htmlspecialchars($news['title']) ?>"
+                class="w-full h-full object-cover transition-transform duration-500 hover:scale-110"
+                onerror="this.onerror=null; this.src='<?= htmlspecialchars($fallback_svg) ?>';">
+              <div class="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent pointer-events-none"></div>
+            </div>
 
             <!-- News Content -->
             <div class="p-6">
@@ -436,7 +399,7 @@ $categories = [
                     <?= $news['view_count'] ?? 0 ?>
                   </span>
                   <span class="flex items-center gap-1">
-                    <i class="fas fa-comment text-[#FF6B35]"></i>
+                    <i class="fas fa-comment text-[#2E8B57]"></i>
                     <?= $news['comment_count'] ?? 0 ?>
                   </span>
                 </div>
@@ -446,7 +409,7 @@ $categories = [
               </div>
 
               <!-- Action Button -->
-              <a href="view-news.php?id=<?= $news['id'] ?>"
+              <a href="article.php?id=<?= $news['id'] ?>"
                 class="block w-full bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white text-center py-3 rounded-lg font-semibold hover:shadow-lg transition-all duration-300">
                 <i class="fas fa-external-link-alt mr-2"></i> Read Full Story
               </a>
@@ -487,7 +450,7 @@ $categories = [
               </li>
               <li class="flex items-center justify-between">
                 <span class="flex items-center gap-2">
-                  <div class="w-3 h-3 rounded-full bg-[#FF6B35]"></div>
+                  <div class="w-3 h-3 rounded-full bg-[#2E8B57]"></div>
                   Comments
                 </span>
                 <span class="font-semibold">×1.5</span>
@@ -495,10 +458,10 @@ $categories = [
             </ul>
           </div>
 
-          <div class="bg-[#FFF5F5] p-6 rounded-xl">
+          <div class="bg-[#F0F7F1] border border-[#cce3d0] p-6 rounded-xl">
             <div class="flex items-center justify-between mb-4">
-              <h3 class="font-bold text-lg text-[#FF4757]">Trending Pattern</h3>
-              <i class="fas fa-wave-square text-2xl text-[#FF6B35]"></i>
+              <h3 class="font-bold text-lg text-[#134E5E]">Trending Pattern</h3>
+              <i class="fas fa-wave-square text-2xl text-[#2E8B57]"></i>
             </div>
             <p class="text-gray-600 mb-4">
               Stories with highest engagement in last 24 hours appear here. Trend changes every hour.
@@ -548,53 +511,6 @@ $categories = [
       </div>
     </div>
   </main>
-
-  <!-- Footer 
-    <footer class="bg-[#134E5E] text-white mt-12">
-        <div class="container mx-auto px-4 py-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div>
-                    <div class="flex items-center space-x-2 mb-4">
-                        <i class="fas fa-tree text-2xl text-[#71B280]"></i>
-                        <h3 class="text-xl font-bold">News Hub</h3>
-                    </div>
-                    <p class="text-white/80 text-sm">Stay informed with trending news from around the world.</p>
-                </div>
-                <div>
-                    <h4 class="font-semibold mb-4">Quick Links</h4>
-                    <ul class="space-y-2 text-sm">
-                        <li><a href="index.php" class="hover:text-[#71B280] transition">Home</a></li>
-                        <li><a href="trending.php" class="hover:text-[#71B280] transition">Trending</a></li>
-                        <li><a href="user/bookmarks.php" class="hover:text-[#71B280] transition">Bookmarks</a></li>
-                        <li><a href="user/profile.php" class="hover:text-[#71B280] transition">Profile</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="font-semibold mb-4">Categories</h4>
-                    <ul class="space-y-2 text-sm">
-                        <?php foreach (array_slice($categories, 0, 5) as $cat_name => $icon): ?>
-                            <li><a href="index.php?cat=<?= urlencode($cat_name) ?>" class="hover:text-[#71B280] transition"><?= htmlspecialchars($cat_name) ?></a></li>
-                        <?php endforeach; ?>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="font-semibold mb-4">Connect</h4>
-                    <div class="flex space-x-4">
-                        <a href="#" class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition">
-                            <i class="fab fa-facebook-f"></i>
-                        </a>
-                        <a href="#" class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition">
-                            <i class="fab fa-twitter"></i>
-                        </a>
-                        <a href="#" class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition">
-                            <i class="fab fa-instagram"></i>
-                        </a>
-                    </div>
-                    <p class="text-sm mt-6 text-white/70">© 2026 News Hub. All rights reserved.</p>
-                </div>
-            </div>
-        </div>
-    </footer>-->
 
   <!-- Include shared footer -->
   <?php include __DIR__ . '/includes/footer.php'; ?>

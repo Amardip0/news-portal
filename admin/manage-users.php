@@ -99,7 +99,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_admin'])) {
             if (!$can_edit) {
                 $error = "You don't have permission to edit this admin!";
             } else {
-                if (!$can_change_role) {
+                // Prevent any admin from deactivating or demoting themselves, or disabling Main Admin
+                if ($id === $admin_id || ((int)($target_admin['is_main_admin'] ?? 0) === 1)) {
+                    $role = $target_admin['role'] ?? 'admin';
+                    $status = 'active';
+                } elseif (!$can_change_role) {
                     $role = $target_admin['role'] ?? 'admin';
                     $status = $target_admin['status'] ?? 'active';
                 }
@@ -132,35 +136,44 @@ if (isset($_GET['delete_admin'])) {
     } else {
         $id = intval($_GET['delete_admin']);
         $can_delete = false;
-        if ($id == $admin_id) {
+        if ($id === $admin_id) {
             $error = "You cannot delete your own account!";
-        } elseif ($is_super_admin) {
-            $can_delete = true;
-        } elseif ($is_main_admin) {
-            $target_stmt = $conn->prepare("SELECT is_main_admin FROM admin WHERE id = ?");
+        } elseif (!$is_super_admin && !$is_main_admin) {
+            $error = "You don't have permission to delete administrators!";
+        } else {
+            $target_stmt = $conn->prepare("SELECT is_main_admin, email FROM admin WHERE id = ?");
             $target_stmt->bind_param("i", $id);
             $target_stmt->execute();
             $target_result = $target_stmt->get_result();
             if ($target_result->num_rows > 0) {
                 $target_admin = $target_result->fetch_assoc();
-                if (!$target_admin['is_main_admin']) {
-                    $can_delete = true;
+                if ((int)($target_admin['is_main_admin'] ?? 0) === 1) {
+                    $error = "Primary Main Admin account is protected and cannot be deleted!";
                 } else {
-                    $error = "You cannot delete another main admin!";
+                    $can_delete = true;
                 }
+            } else {
+                $error = "Admin account not found!";
             }
             $target_stmt->close();
-        } else {
-            $error = "You don't have permission to delete administrators!";
         }
 
         if ($can_delete) {
-            $stmt = $conn->prepare("DELETE FROM admin WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            if ($stmt->execute()) {
+            $stmt = $conn->prepare("DELETE FROM admin WHERE id = ? AND is_main_admin = 0 AND id != ?");
+            $stmt->bind_param("ii", $id, $admin_id);
+            if ($stmt->execute() && $stmt->affected_rows > 0) {
                 $message = "Admin deleted successfully!";
+                if (table_exists($conn, 'admin_logs')) {
+                    $l = $conn->prepare("INSERT INTO admin_logs (admin_id, action, details) VALUES (?, 'Delete Admin', ?)");
+                    if ($l) {
+                        $d = "Deleted admin #{$id}";
+                        $l->bind_param("is", $admin_id, $d);
+                        $l->execute();
+                        $l->close();
+                    }
+                }
             } else {
-                $error = "Error deleting admin: " . $conn->error;
+                $error = "Unable to delete protected or missing admin.";
             }
             $stmt->close();
         }
@@ -1190,6 +1203,10 @@ $stats = [
                                                onclick="return confirm('Are you sure you want to delete admin: <?= addslashes($admin['name']) ?>?')">
                                                 <i class="fas fa-trash"></i> Delete
                                             </a>
+                                        <?php else: ?>
+                                            <span class="badge" style="background: #F0F7F1; color: #134E5E; border: 1px solid #c8e6c9; font-size: 11px;">
+                                                <i class="fas fa-shield-alt"></i> <?= $is_current ? 'Self-Protected' : 'Protected' ?>
+                                            </span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
@@ -1441,11 +1458,13 @@ $stats = [
             document.getElementById('password').required = true;
             document.getElementById('confirm_password').required = true;
             document.getElementById('submitBtn').name = 'add_admin';
+            document.getElementById('role').disabled = false;
+            document.getElementById('status').disabled = false;
             document.getElementById('adminModal').style.display = 'flex';
         }
 
         function editAdmin(id) {
-            fetch('admin-profile.php?id=' + encodeURIComponent(id))
+            fetch('profile.php?id=' + encodeURIComponent(id))
                 .then(response => response.json())
                 .then(data => {
                     if (data.error) {
@@ -1467,8 +1486,13 @@ $stats = [
                     document.getElementById('confirm_password').required = false;
                     document.getElementById('password').value = '';
                     document.getElementById('confirm_password').value = '';
+                    const isSelfOrMain = (parseInt(data.id, 10) === <?= (int)$admin_id ?> || parseInt(data.is_main_admin || 0, 10) === 1);
+                    document.getElementById('role').disabled = isSelfOrMain;
+                    document.getElementById('status').disabled = isSelfOrMain;
                     document.getElementById('submitBtn').name = 'update_admin';
-                    document.getElementById('adminModal').style.display = 'flex';
+                    document.getElementById('role').disabled = false;
+            document.getElementById('status').disabled = false;
+            document.getElementById('adminModal').style.display = 'flex';
                 })
                 .catch(error => {
                     console.error('Error:', error);

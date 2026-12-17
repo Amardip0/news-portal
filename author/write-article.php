@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param("ssssis", $title, $content, $category, $image_name, $author_id, $status);
 
                 if ($stmt->execute()) {
-                    $conn->query("UPDATE authors SET total_articles = total_articles + 1 WHERE id = " . $author_id);
+                    sync_author_article_count($conn, $author_id);
                     $success = $status === 'draft'
                         ? "Article saved as draft!"
                         : "Article submitted successfully! It will be reviewed by admin.";
@@ -160,9 +160,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <!-- Main Content -->
     <div class="main-content">
-        <div class="header">
-            <h1 class="mb-2">Write New Article</h1>
-            <p class="text-muted mb-0">Create and publish your news articles</p>
+        <div class="nh-page-hero">
+            <div>
+                <span class="nh-hero-pill"><i class="fas fa-feather-pointed"></i> Story Composer</span>
+                <h1>Write New Article</h1>
+                <p>Draft and submit your story for editorial review in the NewsHub newsroom.</p>
+            </div>
+            <div class="nh-hero-actions">
+                <a href="my-articles.php" class="nh-hero-btn"><i class="fas fa-newspaper"></i> My Articles</a>
+                <a href="dashboard.php" class="nh-hero-btn nh-hero-btn-solid"><i class="fas fa-home"></i> Dashboard</a>
+            </div>
         </div>
         
         <?php if($error): ?>

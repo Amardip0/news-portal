@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int)$_SESSION['user_id'];
+ensure_user_preferences_columns($conn);
 $message = '';
 $error = '';
 
@@ -34,6 +35,23 @@ if (!$user) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf()) {
         $error = "Security check failed. Please refresh and try again.";
+    } elseif (isset($_POST['save_preferences'])) {
+        $allowedCats = ['World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports', 'Politics', 'Science', 'Education'];
+        $chosen = is_array($_POST['favorite_categories'] ?? null) ? $_POST['favorite_categories'] : [];
+        $cleanCats = array_values(array_intersect($allowedCats, array_map('trim', $chosen)));
+        $favJson = json_encode($cleanCats);
+        $emailAlerts = isset($_POST['email_alerts']) ? 1 : 0;
+
+        $pStmt = $conn->prepare("UPDATE users SET favorite_categories = ?, email_alerts = ?, updated_at = NOW() WHERE id = ?");
+        $pStmt->bind_param("sii", $favJson, $emailAlerts, $user_id);
+        if ($pStmt->execute()) {
+            $message = "Favorite categories & real-time email alerts updated!";
+            $stmt->execute();
+            $user = $stmt->get_result()->fetch_assoc();
+        } else {
+            $error = "Could not save preferences.";
+        }
+        $pStmt->close();
     } else {
         $name = trim($_POST['name'] ?? '');
         $email = trim($_POST['email'] ?? '');
@@ -1147,9 +1165,10 @@ function getMembershipDuration($date)
             <div class="row">
                 <div class="col-lg-4 text-center">
                     <div class="profile-avatar-wrapper">
-                        <img src="../uploads/profiles/<?php echo safeDisplay($user['profile_picture']); ?>"
+                        <?php $userAvatarUrl = resolve_media_url('uploads/profiles/' . ($user['profile_picture'] ?? 'default_avatar.jpg'), 'uploads/profiles/default_avatar.jpg'); ?>
+                        <img src="<?php echo e($userAvatarUrl); ?>"
                             alt="Profile Picture" class="profile-avatar"
-                            onerror="this.src='../uploads/profiles/default_avatar.jpg'">
+                            onerror="this.onerror=null;this.src='<?php echo e(app_url('uploads/profiles/default_avatar.jpg')); ?>'">
                         <div class="avatar-edit" onclick="document.getElementById('profile_picture').click()">
                             <i class="fas fa-camera"></i>
                         </div>
@@ -1537,22 +1556,41 @@ function getMembershipDuration($date)
                             </div>
                         </div>
 
-                        <div class="mt-4">
-                            <h5 class="fw-semibold mb-3">Favorite Categories</h5>
-                            <div class="d-flex flex-wrap gap-2">
-                                <span class="badge-custom" style="background: var(--gray-200); color: var(--dark);">
-                                    Technology
-                                </span>
-                                <span class="badge-custom" style="background: var(--gray-200); color: var(--dark);">
-                                    Science
-                                </span>
-                                <span class="badge-custom" style="background: var(--gray-200); color: var(--dark);">
-                                    Health
-                                </span>
-                                <span class="badge-custom" style="background: var(--gray-200); color: var(--dark);">
-                                    Business
-                                </span>
-                            </div>
+                        <div class="mt-4" id="preferences-section">
+                            <h5 class="fw-semibold mb-2">Favorite Categories &amp; Real-Time Email Alerts</h5>
+                            <p class="text-muted small mb-3">
+                                Pick your favorite categories below — whenever a matching news story or event goes live, you will receive a customized email with a direct link to the article.
+                            </p>
+                            <?php
+                            $allUserCats = ['World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports', 'Politics', 'Science', 'Education'];
+                            $savedCats = !empty($user['favorite_categories']) ? (json_decode((string)$user['favorite_categories'], true) ?: []) : [];
+                            $alertsOn = !isset($user['email_alerts']) || (int)$user['email_alerts'] === 1;
+                            ?>
+                            <form method="POST" action="#preferences-section">
+                                <?php echo csrf_field(); ?>
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    <?php foreach ($allUserCats as $catOpt):
+                                        $isChecked = in_array($catOpt, $savedCats, true);
+                                    ?>
+                                        <label class="badge-custom d-inline-flex align-items-center gap-2"
+                                               style="cursor:pointer;background: <?= $isChecked ? '#134E5E' : '#edf6ef' ?>; color: <?= $isChecked ? '#fff' : '#134E5E' ?>; border: 1px solid #cce3d0; padding: 8px 14px; border-radius: 999px;">
+                                            <input type="checkbox" name="favorite_categories[]" value="<?= e($catOpt) ?>" <?= $isChecked ? 'checked' : '' ?>
+                                                   style="accent-color:#71B280;">
+                                            <span><?= e($catOpt) ?></span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                                <div class="form-check form-switch mb-3">
+                                    <input class="form-check-input" type="checkbox" id="emailAlertsSwitch" name="email_alerts" value="1" <?= $alertsOn ? 'checked' : '' ?>>
+                                    <label class="form-check-label fw-semibold" for="emailAlertsSwitch">
+                                        Send instant emails for my favorite categories &amp; live NewsHub events
+                                    </label>
+                                </div>
+                                <button type="submit" name="save_preferences" class="btn btn-sm text-white px-4 py-2 rounded-3"
+                                        style="background: linear-gradient(135deg, #134E5E, #2E8B57); font-weight: 600;">
+                                    <i class="fas fa-bell me-1"></i> Save Topic Preferences
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -1745,7 +1783,7 @@ function getMembershipDuration($date)
                 document.getElementById('fileName').textContent = '';
 
                 // Reset profile avatar
-                const originalAvatar = '../uploads/profiles/<?php echo safeDisplay($user['profile_picture']); ?>';
+                const originalAvatar = <?php echo json_encode($userAvatarUrl); ?>;
                 document.querySelector('.profile-avatar').src = originalAvatar;
 
                 showCustomToast('Form reset successfully!', 'info');

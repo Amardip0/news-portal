@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, 'login.php');
 
@@ -18,7 +19,7 @@ $admin_query->execute();
 $admin = $admin_query->get_result()->fetch_assoc();
 $admin_query->close();
 
-$categories = ["Home", "World", "Business", "Technology", "Health", "Entertainment", "Sports", "Environment", "Science", "Politics"];
+$categories = get_news_categories($conn);
 $error = '';
 $success = '';
 
@@ -54,23 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($insert_stmt->execute()) {
                 $news_id = $insert_stmt->insert_id;
 
-                if (table_exists($conn, 'notifications')) {
-                    $users_result = $conn->query("SELECT id FROM users");
-                    if ($users_result && $users_result->num_rows > 0) {
-                        $notification_title = "New Article Published!";
-                        $notification_message = substr($title, 0, 80) . (strlen($title) > 80 ? '...' : '');
-                        $notif_stmt = $conn->prepare("INSERT INTO notifications (user_id, news_id, title, message, type, created_at) VALUES (?, ?, ?, ?, 'new_news', NOW())");
-                        if ($notif_stmt) {
-                            while ($user = $users_result->fetch_assoc()) {
-                                $notif_stmt->bind_param("iiss", $user['id'], $news_id, $notification_title, $notification_message);
-                                $notif_stmt->execute();
-                            }
-                            $notif_stmt->close();
-                        }
-                    }
-                }
+                $notifyStats = nh_notify_users_for_published_news($conn, $news_id);
 
-                $_SESSION['success_message'] = "News published successfully!";
+                $_SESSION['success_message'] = "News published successfully! Notified {$notifyStats['notified']} reader(s) and dispatched {$notifyStats['emailed']} email(s).";
                 $insert_stmt->close();
                 header("Location: manage-news.php");
                 exit;

@@ -3,7 +3,7 @@ session_start();
 require_once __DIR__ . '/config/database.php';
 
 if (empty($_SESSION['user_id'])) {
-    header("Location: guest-index.php");
+    header("Location: guest-feed.php");
     exit;
 }
 
@@ -151,8 +151,8 @@ $categories = [
 $is_ajax = isset($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 if ($is_ajax) {
     $news_data = [];
-    while($news = $news_res->fetch_assoc()) {
-        $web_path = resolve_media_url($news['image'] ?? '', 'uploads/news/1.jpg');
+    while ($news = $news_res->fetch_assoc()) {
+        $web_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
 
         $news_data[] = [
             'id' => (int)$news['id'],
@@ -165,7 +165,7 @@ if ($is_ajax) {
             'author' => e($news['display_author'] ?? ($news['author'] ?? 'NewsHub'))
         ];
     }
-    
+
     header('Content-Type: application/json');
     echo json_encode([
         'news' => $news_data,
@@ -182,12 +182,14 @@ if ($is_ajax) {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>News Hub - Stay Informed</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
+    <?php include_once __DIR__ . '/includes/theme-motion.php'; ?>
     <style>
         :root {
             --dark-green: #134E5E;
@@ -236,6 +238,7 @@ if ($is_ajax) {
                 opacity: 0;
                 transform: translateY(30px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -246,17 +249,17 @@ if ($is_ajax) {
             width: 80px;
             height: 80px;
             margin: 0 auto 24px;
-            background: linear-gradient(135deg, rgba(255, 107, 53, 0.1) 0%, rgba(255, 71, 87, 0.1) 100%);
+            background: linear-gradient(135deg, rgba(19, 78, 94, 0.1) 0%, rgba(46, 139, 87, 0.14) 100%);
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            border: 4px solid rgba(255, 107, 53, 0.2);
+            border: 4px solid rgba(113, 178, 128, 0.35);
         }
 
         .logout-modal-icon i {
             font-size: 32px;
-            background: linear-gradient(135deg, #FF6B35 0%, #FF4757 100%);
+            background: linear-gradient(135deg, #134E5E 0%, #2E8B57 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
@@ -369,7 +372,7 @@ if ($is_ajax) {
                 width: 48px;
                 height: 48px;
             }
-        } 
+        }
 
         body {
             background-color: var(--light-bg);
@@ -414,7 +417,7 @@ if ($is_ajax) {
             border-radius: 16px;
             padding: 18px;
             min-width: 300px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
             margin-bottom: 14px;
             display: flex;
             gap: 14px;
@@ -427,17 +430,33 @@ if ($is_ajax) {
             transform: translateX(0);
         }
 
-        .toast.success { border-left-color: #10b981; }
-        .toast.error   { border-left-color: #ef4444; }
-        .toast.info    { border-left-color: #3b82f6; }
+        .toast.success {
+            border-left-color: #10b981;
+        }
+
+        .toast.error {
+            border-left-color: #ef4444;
+        }
+
+        .toast.info {
+            border-left-color: #3b82f6;
+        }
 
         .toast-icon {
             font-size: 22px;
         }
 
-        .toast.success .toast-icon { color: #10b981; }
-        .toast.error .toast-icon   { color: #ef4444; }
-        .toast.info .toast-icon    { color: #3b82f6; }
+        .toast.success .toast-icon {
+            color: #10b981;
+        }
+
+        .toast.error .toast-icon {
+            color: #ef4444;
+        }
+
+        .toast.info .toast-icon {
+            color: #3b82f6;
+        }
 
         .toast-content {
             flex: 1;
@@ -459,7 +478,7 @@ if ($is_ajax) {
             cursor: pointer;
             color: #999;
         }
-        
+
         /* Fixed Header */
         .header-fixed {
             position: fixed;
@@ -496,6 +515,7 @@ if ($is_ajax) {
             padding: 3px;
             gap: 4px;
         }
+
         .nh-view-btn {
             border: none;
             background: transparent;
@@ -510,26 +530,32 @@ if ($is_ajax) {
             gap: 6px;
             transition: all 0.2s ease;
         }
+
         .nh-view-btn.active {
             background: linear-gradient(135deg, #134E5E, #71B280);
             color: #fff;
         }
+
         #newsGrid.nh-feed-list {
             grid-template-columns: 1fr !important;
         }
-        #newsGrid.nh-feed-list > div:not(.col-span-full) {
+
+        #newsGrid.nh-feed-list>div:not(.col-span-full) {
             display: grid;
             grid-template-columns: 280px 1fr;
         }
-        #newsGrid.nh-feed-list > div:not(.col-span-full) > div:first-child {
+
+        #newsGrid.nh-feed-list>div:not(.col-span-full)>div:first-child {
             height: 100% !important;
             min-height: 210px;
         }
+
         @media (max-width: 768px) {
-            #newsGrid.nh-feed-list > div:not(.col-span-full) {
+            #newsGrid.nh-feed-list>div:not(.col-span-full) {
                 grid-template-columns: 1fr;
             }
-            #newsGrid.nh-feed-list > div:not(.col-span-full) > div:first-child {
+
+            #newsGrid.nh-feed-list>div:not(.col-span-full)>div:first-child {
                 height: 192px !important;
                 min-height: 192px;
             }
@@ -550,7 +576,7 @@ if ($is_ajax) {
             width: 360px;
             background: white;
             border-radius: 12px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
             z-index: 1000;
             display: none;
             overflow: hidden;
@@ -567,6 +593,7 @@ if ($is_ajax) {
                 opacity: 0;
                 transform: translateY(-10px);
             }
+
             to {
                 opacity: 1;
                 transform: translateY(0);
@@ -590,7 +617,7 @@ if ($is_ajax) {
 
         .mark-all-read {
             font-size: 0.75rem;
-            color: rgba(255,255,255,0.9);
+            color: rgba(255, 255, 255, 0.9);
             cursor: pointer;
             transition: all 0.3s;
         }
@@ -697,11 +724,25 @@ if ($is_ajax) {
 
         /* Bell Animation */
         @keyframes bellRing {
-            0% { transform: rotate(0); }
-            25% { transform: rotate(15deg); }
-            50% { transform: rotate(-15deg); }
-            75% { transform: rotate(5deg); }
-            100% { transform: rotate(0); }
+            0% {
+                transform: rotate(0);
+            }
+
+            25% {
+                transform: rotate(15deg);
+            }
+
+            50% {
+                transform: rotate(-15deg);
+            }
+
+            75% {
+                transform: rotate(5deg);
+            }
+
+            100% {
+                transform: rotate(0);
+            }
         }
 
         .bell-ring {
@@ -730,8 +771,15 @@ if ($is_ajax) {
 
         /* Animation classes */
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .animate-fadeIn {
@@ -739,8 +787,15 @@ if ($is_ajax) {
         }
 
         @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
         }
 
         .animate-pulse {
@@ -755,15 +810,28 @@ if ($is_ajax) {
         }
 
         @keyframes loading {
-            0% { background-position: 200% 0; }
-            100% { background-position: -200% 0; }
+            0% {
+                background-position: 200% 0;
+            }
+
+            100% {
+                background-position: -200% 0;
+            }
         }
 
         /* Bookmark animation */
         @keyframes bookmarkPop {
-            0% { transform: scale(1); }
-            50% { transform: scale(1.3); }
-            100% { transform: scale(1); }
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.3);
+            }
+
+            100% {
+                transform: scale(1);
+            }
         }
 
         .bookmark-pop {
@@ -781,16 +849,16 @@ if ($is_ajax) {
                 width: 280px;
                 z-index: 90;
             }
-            
+
             .sidebar-fixed.mobile-open {
                 transform: translateX(0);
             }
-            
+
             .content-with-fixed {
                 margin-left: 0;
                 margin-top: 64px;
             }
-            
+
             .mobile-overlay {
                 display: none;
                 position: fixed;
@@ -801,7 +869,7 @@ if ($is_ajax) {
                 background-color: rgba(0, 0, 0, 0.5);
                 z-index: 80;
             }
-            
+
             .mobile-overlay.active {
                 display: block;
             }
@@ -824,23 +892,23 @@ if ($is_ajax) {
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
-        
+
         .line-clamp-3 {
             display: -webkit-box;
             -webkit-line-clamp: 3;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
-        
+
         /* Bookmark icon styles */
         .bookmark-btn i.fa-bookmark {
             transition: all 0.3s ease;
         }
-        
+
         .bookmark-btn .bookmarked {
             color: #FBBF24 !important;
         }
-        
+
         /* Loading spinner */
         .loading-spinner {
             border: 4px solid #f3f3f3;
@@ -850,12 +918,17 @@ if ($is_ajax) {
             height: 40px;
             animation: spin 1s linear infinite;
         }
-        
+
         @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
         }
-        
+
         /* Pagination styles */
         .pagination {
             display: flex;
@@ -864,7 +937,7 @@ if ($is_ajax) {
             margin-top: 40px;
             flex-wrap: wrap;
         }
-        
+
         .page-link {
             display: flex;
             align-items: center;
@@ -879,27 +952,27 @@ if ($is_ajax) {
             transition: all 0.3s ease;
             border: 1px solid rgba(19, 78, 94, 0.1);
         }
-        
+
         .page-link:hover {
             background: var(--light-green);
             color: white;
             transform: translateY(-2px);
         }
-        
+
         .page-link.active {
             background: var(--gradient-bg);
             color: white;
             border: none;
         }
-        
+
         .page-link.disabled {
             opacity: 0.5;
             cursor: not-allowed;
         }
-        
+
         /* Random Shuffle Button */
         .shuffle-btn {
-            background: linear-gradient(135deg, #FF6B35 0%, #FF4757 100%);
+            background: linear-gradient(135deg, #134E5E 0%, #2E8B57 100%);
             color: white;
             border: none;
             padding: 10px 20px;
@@ -911,21 +984,22 @@ if ($is_ajax) {
             align-items: center;
             gap: 8px;
         }
-        
+
         .shuffle-btn:hover {
             transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(255, 107, 53, 0.3);
+            box-shadow: 0 10px 20px rgba(19, 78, 94, 0.28);
         }
-        
+
         .shuffle-btn:active {
             transform: translateY(0);
         }
     </style>
 </head>
+
 <body class="bg-gray-50">
     <!-- Toast Container -->
     <div class="toast-container" id="toastContainer"></div>
-    
+
     <!-- Fixed Header -->
     <div class="header-fixed">
         <nav class="bg-[#134E5E] text-white shadow-lg">
@@ -939,14 +1013,14 @@ if ($is_ajax) {
                             </a>
                         </div>
                         <div class="hidden md:flex space-x-1">
-                            <?php 
+                            <?php
                             $limited_categories = array_slice($categories, 0, 6);
-                            foreach($limited_categories as $cat_name => $icon): 
-                                if($cat_name === "All") $class = 'bg-[#71B280] text-white';
+                            foreach ($limited_categories as $cat_name => $icon):
+                                if ($cat_name === "All") $class = 'bg-[#71B280] text-white';
                                 else $class = 'hover:bg-[#71B280]/20';
                             ?>
-                                <a href="index.php?cat=<?= urlencode($cat_name) ?>" 
-                                   class="px-3 py-1 rounded-full text-sm transition-colors duration-200 <?= $class ?> <?= ($selected_category==$cat_name)?'bg-[#71B280]/30':'' ?>">
+                                <a href="index.php?cat=<?= urlencode($cat_name) ?>"
+                                    class="px-3 py-1 rounded-full text-sm transition-colors duration-200 <?= $class ?> <?= ($selected_category == $cat_name) ? 'bg-[#71B280]/30' : '' ?>">
                                     <?= htmlspecialchars($cat_name) ?>
                                 </a>
                             <?php endforeach; ?>
@@ -956,13 +1030,13 @@ if ($is_ajax) {
                     <div class="flex items-center space-x-4">
                         <!-- Search Bar -->
                         <div class="relative hidden md:block">
-                            <input type="text" 
-                                   name="search" 
-                                   id="searchInput"
-                                   value="<?= htmlspecialchars($search_query) ?>" 
-                                   placeholder="Search news..." 
-                                   class="bg-white/10 text-white placeholder-white/70 px-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10 w-64"
-                                   autocomplete="off">
+                            <input type="text"
+                                name="search"
+                                id="searchInput"
+                                value="<?= htmlspecialchars($search_query) ?>"
+                                placeholder="Search news..."
+                                class="bg-white/10 text-white placeholder-white/70 px-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10 w-64"
+                                autocomplete="off">
                             <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-white/70 w-4 h-4"></i>
                         </div>
 
@@ -999,7 +1073,7 @@ if ($is_ajax) {
                                 <span class="hidden md:inline text-sm font-medium"><?= htmlspecialchars($user['name'] ?? 'User') ?></span>
                                 <i class="fas fa-chevron-down w-4 h-4 hidden md:block"></i>
                             </button>
-                            
+
                             <!-- Dropdown Menu -->
                             <div class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
                                 <div class="px-4 py-3 border-b border-gray-100">
@@ -1027,9 +1101,9 @@ if ($is_ajax) {
                                 <a href="user/change-password.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                                     <i class="fas fa-key mr-2"></i> Change Password
                                 </a>
-                                <button type="button" 
-                                        onclick="openLogoutModal()" 
-                                        class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
+                                <button type="button"
+                                    onclick="openLogoutModal()"
+                                    class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
                                     <i class="fas fa-sign-out-alt mr-2"></i> Logout
                                 </button>
                             </div>
@@ -1040,13 +1114,13 @@ if ($is_ajax) {
                 <!-- Mobile Search -->
                 <div class="mt-3 md:hidden">
                     <div class="relative">
-                        <input type="text" 
-                               name="search" 
-                               id="mobileSearchInput"
-                               value="<?= htmlspecialchars($search_query) ?>" 
-                               placeholder="Search news..." 
-                               class="w-full bg-white/10 text-white placeholder-white/70 px-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10"
-                               autocomplete="off">
+                        <input type="text"
+                            name="search"
+                            id="mobileSearchInput"
+                            value="<?= htmlspecialchars($search_query) ?>"
+                            placeholder="Search news..."
+                            class="w-full bg-white/10 text-white placeholder-white/70 px-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10"
+                            autocomplete="off">
                         <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-white/70 w-4 h-4"></i>
                     </div>
                 </div>
@@ -1068,30 +1142,30 @@ if ($is_ajax) {
                     </button>
                 </div>
                 <ul class="space-y-2">
-                    <?php foreach($categories as $cat_name => $icon): ?>
-                    <li>
-                        <a href="index.php?cat=<?= urlencode($cat_name) ?>"
-                           class="flex items-center gap-3 p-3 rounded-lg hover:bg-[#71B280]/20 <?= ($selected_category==$cat_name)?'bg-[#71B280]/30 shadow-md':'' ?> transition-all duration-200 group">
-                            <div class="p-2 rounded-lg bg-[#71B280]/30 group-hover:bg-[#71B280]/40 transition-all duration-200">
-                                <i class="fas fa-<?= $icon ?> w-4 h-4 text-white"></i>
-                            </div>
-                            <span class="font-medium text-white"><?= htmlspecialchars($cat_name) ?></span>
-                        </a>
-                    </li>
+                    <?php foreach ($categories as $cat_name => $icon): ?>
+                        <li>
+                            <a href="index.php?cat=<?= urlencode($cat_name) ?>"
+                                class="flex items-center gap-3 p-3 rounded-lg hover:bg-[#71B280]/20 <?= ($selected_category == $cat_name) ? 'bg-[#71B280]/30 shadow-md' : '' ?> transition-all duration-200 group">
+                                <div class="p-2 rounded-lg bg-[#71B280]/30 group-hover:bg-[#71B280]/40 transition-all duration-200">
+                                    <i class="fas fa-<?= $icon ?> w-4 h-4 text-white"></i>
+                                </div>
+                                <span class="font-medium text-white"><?= htmlspecialchars($cat_name) ?></span>
+                            </a>
+                        </li>
                     <?php endforeach; ?>
                 </ul>
-                
+
                 <!-- Trending News Section -->
                 <div class="mt-8 pt-6 border-t border-[#71B280]/30">
                     <h3 class="text-lg font-semibold text-white mb-4 flex items-center">
-                        <i class="fas fa-fire mr-2 text-[#FF6B35]"></i>
+                        <i class="fas fa-fire mr-2 text-[#9CCB86]"></i>
                         Trending Now
                     </h3>
                     <div class="space-y-3">
-                        <?php while($trending = $trending_res->fetch_assoc()): ?>
-                            <a href="view-news.php?id=<?= $trending['id'] ?>" class="block">
+                        <?php while ($trending = $trending_res->fetch_assoc()): ?>
+                            <a href="article.php?id=<?= $trending['id'] ?>" class="block">
                                 <div class="flex items-center space-x-3 p-3 rounded-lg hover:bg-[#71B280]/10 transition-colors duration-200">
-                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#FF6B35] to-[#FF4757] flex items-center justify-center">
+                                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#134E5E] to-[#2E8B57] border border-[#71B280]/40 flex items-center justify-center">
                                         <i class="fas fa-fire w-4 h-4 text-white"></i>
                                     </div>
                                     <div class="flex-1">
@@ -1118,12 +1192,12 @@ if ($is_ajax) {
                         Random Picks
                     </h3>
                     <div class="space-y-3">
-                        <?php 
+                        <?php
                         // Reset pointer for random news
                         $random_news_res->data_seek(0);
-                        while($random = $random_news_res->fetch_assoc()): 
+                        while ($random = $random_news_res->fetch_assoc()):
                         ?>
-                            <a href="view-news.php?id=<?= $random['id'] ?>" class="block">
+                            <a href="article.php?id=<?= $random['id'] ?>" class="block">
                                 <div class="flex items-center space-x-3 p-3 rounded-lg hover:bg-[#71B280]/10 transition-colors duration-200">
                                     <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center">
                                         <i class="fas fa-newspaper w-4 h-4 text-white"></i>
@@ -1136,15 +1210,6 @@ if ($is_ajax) {
                             </a>
                         <?php endwhile; ?>
                     </div>
-                </div>
-
-                <!-- Logout Button -->
-                <div class="mt-8 pt-6 border-t border-[#71B280]/30">
-                    <button type="button" 
-                            onclick="openLogoutModal()"
-                            class="w-full bg-gradient-to-r from-red-500 to-red-600 text-white px-4 py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 hover:shadow-lg hover:from-red-600 hover:to-red-700">
-                        <i class="fas fa-sign-out-alt"></i> Logout
-                    </button>
                 </div>
             </div>
         </div>
@@ -1190,10 +1255,10 @@ if ($is_ajax) {
                                     <p class="text-sm opacity-90">Pages</p>
                                 </div>
                             </div>
-                            <?php if(empty($search_query)): ?>
-                            <button onclick="reshuffleNews()" class="shuffle-btn">
-                                <i class="fas fa-random"></i> Shuffle News
-                            </button>
+                            <?php if (empty($search_query)): ?>
+                                <button onclick="reshuffleNews()" class="shuffle-btn">
+                                    <i class="fas fa-random"></i> Shuffle News
+                                </button>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -1203,7 +1268,7 @@ if ($is_ajax) {
                 <div class="flex flex-col md:flex-row md:items-center justify-between mb-8">
                     <div>
                         <h1 class="text-3xl font-bold text-gray-800 mb-2" id="pageTitle">
-                            <?php 
+                            <?php
                             if (!empty($search_query)) {
                                 echo "Search Results for: \"" . htmlspecialchars($search_query) . "\"";
                             } elseif ($selected_category) {
@@ -1214,7 +1279,7 @@ if ($is_ajax) {
                             ?>
                         </h1>
                         <p class="text-gray-600" id="pageSubtitle">
-                            <?php 
+                            <?php
                             if (!empty($search_query)) {
                                 echo "Showing results matching your search query";
                             } elseif ($selected_category && $selected_category !== 'All') {
@@ -1225,11 +1290,11 @@ if ($is_ajax) {
                             ?>
                         </p>
                     </div>
-                    
+
                     <div class="mt-4 md:mt-0 flex flex-wrap items-center gap-3">
                         <div id="resultsCount" class="inline-block bg-[#F0F7F1] text-[#134E5E] px-4 py-2 rounded-full font-medium">
                             Showing <?= min($limit, $news_res->num_rows) ?> of <?= $total_news ?> articles
-                            <?php if(empty($search_query)): ?>
+                            <?php if (empty($search_query)): ?>
                                 <span class="ml-2 text-[#71B280]">
                                     <i class="fas fa-random"></i> Random
                                 </span>
@@ -1256,91 +1321,69 @@ if ($is_ajax) {
 
                 <!-- News Grid -->
                 <div id="newsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <?php 
+                    <?php
                     // Reset pointer for news
                     $news_res->data_seek(0);
                     $counter = 0;
-                    while($news = $news_res->fetch_assoc()): 
+                    while ($news = $news_res->fetch_assoc()):
                         $counter++;
                         $is_bookmarked = in_array($news['id'], $bookmarked_news);
                     ?>
-                    <div class="bg-white rounded-2xl overflow-hidden card-shadow hover-lift animate-fadeIn" style="animation-delay: <?= $counter * 0.1 ?>s;">
-                        <!-- News Image -->
-                        <?php 
-                        $image_path = $news['image'];
-                        if(!empty($image_path)): 
-                            $web_path = resolve_media_url($image_path, 'uploads/news/1.jpg');
-                        ?>
-                            <div class="relative h-48 overflow-hidden">
-                                <img src="<?= htmlspecialchars($web_path) ?>" 
-                                     alt="<?= htmlspecialchars($news['title']) ?>"
-                                     class="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-                                <div class="w-full h-48 bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white" style="display:none;">
-                                    <i class="fas fa-newspaper text-4xl opacity-70"></i>
-                                </div>
+                        <div class="bg-white rounded-2xl overflow-hidden card-shadow hover-lift animate-fadeIn" style="animation-delay: <?= $counter * 0.1 ?>s;">
+                            <!-- News Image -->
+                            <?php
+                            $web_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
+                            $fallback_svg = app_url('assets/images/news-fallback.svg');
+                            ?>
+                            <div class="relative h-48 overflow-hidden bg-[#0a2f3a]">
+                                <img src="<?= htmlspecialchars($web_path) ?>"
+                                    alt="<?= htmlspecialchars($news['title']) ?>"
+                                    class="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                                    onerror="this.onerror=null; this.src='<?= htmlspecialchars($fallback_svg) ?>';">
+                                <div class="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent pointer-events-none"></div>
                                 <div class="absolute top-4 left-4">
                                     <span class="bg-[#134E5E] text-white text-xs font-semibold px-3 py-1 rounded-full">
                                         <?= htmlspecialchars(strtoupper($news['category'])) ?>
                                     </span>
                                 </div>
                                 <div class="absolute top-4 right-4">
-                                    <button onclick="toggleBookmark(<?= $news['id'] ?>)" 
-                                            class="bookmark-btn bg-white/20 backdrop-blur-sm p-2 rounded-full hover:bg-white/30 transition-all duration-200"
-                                            id="bookmark-<?= $news['id'] ?>"
-                                            data-bookmarked="<?= $is_bookmarked ? 'true' : 'false' ?>">
+                                    <button onclick="toggleBookmark(<?= $news['id'] ?>)"
+                                        class="bookmark-btn bg-white/20 backdrop-blur-sm p-2 rounded-full hover:bg-white/30 transition-all duration-200"
+                                        id="bookmark-<?= $news['id'] ?>"
+                                        data-bookmarked="<?= $is_bookmarked ? 'true' : 'false' ?>">
                                         <i class="fas fa-bookmark w-4 h-4 <?= $is_bookmarked ? 'bookmarked text-yellow-400' : 'text-white' ?>"></i>
                                     </button>
                                 </div>
                             </div>
-                        <?php else: ?>
-                            <div class="relative h-48 bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white">
-                                <i class="fas fa-newspaper text-4xl opacity-70"></i>
-                                <div class="absolute top-4 left-4">
-                                    <span class="bg-[#134E5E] text-white text-xs font-semibold px-3 py-1 rounded-full">
-                                        <?= htmlspecialchars(strtoupper($news['category'])) ?>
-                                    </span>
-                                </div>
-                                <div class="absolute top-4 right-4">
-                                    <button onclick="toggleBookmark(<?= $news['id'] ?>)" 
-                                            class="bookmark-btn bg-white/20 backdrop-blur-sm p-2 rounded-full hover:bg-white/30 transition-all duration-200"
-                                            id="bookmark-<?= $news['id'] ?>"
-                                            data-bookmarked="<?= $is_bookmarked ? 'true' : 'false' ?>">
-                                        <i class="fas fa-bookmark w-4 h-4 <?= $is_bookmarked ? 'bookmarked text-yellow-400' : 'text-white' ?>"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        <?php endif; ?>
 
-                        <!-- News Content -->
-                        <div class="p-6">
-                            <div class="flex items-center justify-between mb-3">
-                                <span class="text-xs text-gray-500 flex items-center">
-                                    <i class="fas fa-calendar-alt w-3 h-3 mr-1"></i>
-                                    <?= date('M d, Y', strtotime($news['created_at'])) ?>
-                                </span>
-                                <span class="text-xs text-gray-500 flex items-center">
-                                    <i class="fas fa-user w-3 h-3 mr-1"></i>
-                                    <?= htmlspecialchars($news['display_author'] ?? 'NewsHub') ?>
-                                </span>
-                            </div>
-                            
-                            <h3 class="text-lg font-bold text-gray-800 mb-3 line-clamp-2"><?= htmlspecialchars($news['title']) ?></h3>
-                            <p class="text-gray-600 mb-4 text-sm line-clamp-3"><?= htmlspecialchars(substr($news['content'], 0, 120)) ?>...</p>
-                            
-                            <div class="flex items-center justify-between">
-                                <a href="view-news.php?id=<?= $news['id'] ?>" 
-                                   class="inline-flex items-center text-[#134E5E] font-medium hover:text-[#71B280] transition-colors duration-200">
-                                    Read Full Story
-                                    <i class="fas fa-arrow-right w-4 h-4 ml-2"></i>
-                                </a>
+                            <!-- News Content -->
+                            <div class="p-6">
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="text-xs text-gray-500 flex items-center">
+                                        <i class="fas fa-calendar-alt w-3 h-3 mr-1"></i>
+                                        <?= date('M d, Y', strtotime($news['created_at'])) ?>
+                                    </span>
+                                    <span class="text-xs text-gray-500 flex items-center">
+                                        <i class="fas fa-user w-3 h-3 mr-1"></i>
+                                        <?= htmlspecialchars($news['display_author'] ?? 'NewsHub') ?>
+                                    </span>
+                                </div>
+
+                                <h3 class="text-lg font-bold text-gray-800 mb-3 line-clamp-2"><?= htmlspecialchars($news['title']) ?></h3>
+                                <p class="text-gray-600 mb-4 text-sm line-clamp-3"><?= htmlspecialchars(substr($news['content'], 0, 120)) ?>...</p>
+
+                                <div class="flex items-center justify-between">
+                                    <a href="article.php?id=<?= $news['id'] ?>"
+                                        class="inline-flex items-center text-[#134E5E] font-medium hover:text-[#71B280] transition-colors duration-200">
+                                        Read Full Story
+                                        <i class="fas fa-arrow-right w-4 h-4 ml-2"></i>
+                                    </a>
+                                </div>
                             </div>
                         </div>
-                    </div>
                     <?php endwhile; ?>
 
-                    <?php if($news_res->num_rows == 0): ?>
+                    <?php if ($news_res->num_rows == 0): ?>
                         <div class="col-span-full">
                             <div class="bg-white rounded-2xl p-12 text-center card-shadow animate-fadeIn">
                                 <div class="w-20 h-20 mx-auto mb-6 rounded-full bg-gradient-to-br from-[#F0F7F1] to-[#E4EDE6] flex items-center justify-center">
@@ -1356,8 +1399,8 @@ if ($is_ajax) {
                                         No news articles are currently available.
                                     <?php endif; ?>
                                 </p>
-                                <a href="index.php" 
-                                   class="inline-flex items-center bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-6 py-3 rounded-full font-medium hover:shadow-lg transition-all duration-200">
+                                <a href="index.php"
+                                    class="inline-flex items-center bg-gradient-to-r from-[#134E5E] to-[#71B280] text-white px-6 py-3 rounded-full font-medium hover:shadow-lg transition-all duration-200">
                                     <i class="fas fa-newspaper mr-2"></i>
                                     Browse All News
                                 </a>
@@ -1367,31 +1410,31 @@ if ($is_ajax) {
                 </div>
 
                 <!-- Pagination -->
-                <?php if($total_pages > 1): ?>
-                <div class="pagination mt-12">
-                    <?php if($page > 1): ?>
-                        <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="page-link">
-                            <i class="fas fa-chevron-left"></i>
-                        </a>
-                    <?php endif; ?>
-                    
-                    <?php for($i = 1; $i <= $total_pages; $i++): ?>
-                        <?php if($i == 1 || $i == $total_pages || ($i >= $page - 2 && $i <= $page + 2)): ?>
-                            <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $i])) ?>" 
-                               class="page-link <?= $i == $page ? 'active' : '' ?>">
-                                <?= $i ?>
+                <?php if ($total_pages > 1): ?>
+                    <div class="pagination mt-12">
+                        <?php if ($page > 1): ?>
+                            <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $page - 1])) ?>" class="page-link">
+                                <i class="fas fa-chevron-left"></i>
                             </a>
-                        <?php elseif($i == $page - 3 || $i == $page + 3): ?>
-                            <span class="page-link disabled">...</span>
                         <?php endif; ?>
-                    <?php endfor; ?>
-                    
-                    <?php if($page < $total_pages): ?>
-                        <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="page-link">
-                            <i class="fas fa-chevron-right"></i>
-                        </a>
-                    <?php endif; ?>
-                </div>
+
+                        <?php for ($i = 1; $i <= $total_pages; $i++): ?>
+                            <?php if ($i == 1 || $i == $total_pages || ($i >= $page - 2 && $i <= $page + 2)): ?>
+                                <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $i])) ?>"
+                                    class="page-link <?= $i == $page ? 'active' : '' ?>">
+                                    <?= $i ?>
+                                </a>
+                            <?php elseif ($i == $page - 3 || $i == $page + 3): ?>
+                                <span class="page-link disabled">...</span>
+                            <?php endif; ?>
+                        <?php endfor; ?>
+
+                        <?php if ($page < $total_pages): ?>
+                            <a href="index.php?<?= http_build_query(array_merge($_GET, ['page' => $page + 1])) ?>" class="page-link">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
 
                 <!-- Footer -->
@@ -1418,7 +1461,7 @@ if ($is_ajax) {
                             <div>
                                 <h4 class="font-semibold mb-4">Categories</h4>
                                 <ul class="space-y-2 text-sm">
-                                    <?php foreach(array_slice($categories, 1, 5) as $cat_name => $icon): ?>
+                                    <?php foreach (array_slice($categories, 1, 5) as $cat_name => $icon): ?>
                                         <li><a href="index.php?cat=<?= urlencode($cat_name) ?>" class="hover:text-[#9CCB86] transition-colors"><?= htmlspecialchars($cat_name) ?></a></li>
                                     <?php endforeach; ?>
                                 </ul>
@@ -1467,7 +1510,7 @@ if ($is_ajax) {
     <button id="backToTop" title="Back to Top">
         <i class="fas fa-arrow-up"></i>
     </button>
-    
+
     <script>
         // ========== NOTIFICATION SYSTEM ==========
         let notificationInterval = null;
@@ -1485,12 +1528,12 @@ if ($is_ajax) {
 
         async function loadNotifications() {
             try {
-                const response = await fetch('ajax/notifications.php?action=fetch');
+                const response = await fetch('api/notifications.php?action=fetch');
                 const data = await response.json();
-                
+
                 const notifList = document.getElementById('notifList');
                 const badge = document.getElementById('notifBadge');
-                
+
                 // Update badge
                 if (data.unread > 0) {
                     badge.textContent = data.unread;
@@ -1506,7 +1549,7 @@ if ($is_ajax) {
                 } else {
                     badge.classList.remove('show');
                 }
-                
+
                 // Build notifications list
                 if (data.notifications.length === 0) {
                     notifList.innerHTML = `
@@ -1518,14 +1561,14 @@ if ($is_ajax) {
                     `;
                     return;
                 }
-                
+
                 let html = '';
                 data.notifications.forEach(notif => {
                     const isUnread = notif.is_read == 0;
                     html += `
                         <div class="notif-item ${isUnread ? 'unread' : ''}" onclick="openNotification(${notif.id}, ${notif.news_id || 0})">
                             <div class="notif-icon">
-                                <i class="fas fa-${notif.type === 'new_news' ? 'newspaper' : 'bell'}"></i>
+                                <i class="fas fa-${notif.type === 'admin_broadcast' ? 'bullhorn' : (notif.type === 'new_news' ? 'newspaper' : 'bell')}"></i>
                             </div>
                             <div class="notif-content">
                                 <div class="notif-title">${escapeHtml(notif.title)}</div>
@@ -1536,9 +1579,9 @@ if ($is_ajax) {
                         </div>
                     `;
                 });
-                
+
                 notifList.innerHTML = html;
-                
+
             } catch (error) {
                 console.error('Error loading notifications:', error);
                 document.getElementById('notifList').innerHTML = `
@@ -1551,7 +1594,7 @@ if ($is_ajax) {
 
         function openNotification(notifId, newsId) {
             // Mark as read
-            fetch('ajax/notifications.php', {
+            fetch('api/notifications.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -1559,7 +1602,7 @@ if ($is_ajax) {
                 },
                 body: `action=mark_read&id=${encodeURIComponent(notifId)}&csrf_token=${encodeURIComponent(CSRF_TOKEN)}`
             });
-            
+
             // Update badge count
             const badge = document.getElementById('notifBadge');
             const currentCount = parseInt(badge.textContent) || 0;
@@ -1569,19 +1612,19 @@ if ($is_ajax) {
                     badge.classList.remove('show');
                 }
             }
-            
+
             // Close dropdown
             document.getElementById('notifDropdown').classList.remove('show');
-            
+
             // Open news
             if (newsId) {
-                window.location.href = `view-news.php?id=${newsId}`;
+                window.location.href = `article.php?id=${newsId}`;
             }
         }
 
         async function markAllAsRead() {
             try {
-                await fetch('ajax/notifications.php?action=mark_all_read', {
+                await fetch('api/notifications.php?action=mark_all_read', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded',
@@ -1607,24 +1650,34 @@ if ($is_ajax) {
         function startNotificationCheck() {
             if (notificationInterval) clearInterval(notificationInterval);
             notificationInterval = setInterval(() => {
-                fetch('ajax/notifications.php?action=fetch')
+                if (document.hidden) return;
+                fetch('api/notifications.php?action=fetch', { cache: 'no-store' })
                     .then(res => res.json())
                     .then(data => {
                         const badge = document.getElementById('notifBadge');
                         if (data.unread > 0) {
                             badge.textContent = data.unread;
                             badge.classList.add('show');
+                            if (data.unread > lastUnreadCount) {
+                                const bell = document.querySelector('#bellButton i');
+                                if (bell) {
+                                    bell.classList.add('bell-ring');
+                                    setTimeout(() => bell.classList.remove('bell-ring'), 500);
+                                }
+                                showToast('New message from NewsHub!', 'info');
+                            }
+                            lastUnreadCount = data.unread;
                         } else {
                             badge.classList.remove('show');
+                            lastUnreadCount = 0;
                         }
-                        // Refresh dropdown if open
                         const dropdown = document.getElementById('notifDropdown');
-                        if (dropdown.classList.contains('show')) {
+                        if (dropdown && dropdown.classList.contains('show')) {
                             loadNotifications();
                         }
                     })
                     .catch(err => console.error('Error checking notifications:', err));
-            }, 30000);
+            }, 10000);
         }
 
         // Close dropdown when clicking outside
@@ -1680,7 +1733,7 @@ if ($is_ajax) {
             if (!backToTopBtn) return;
 
             window.addEventListener('scroll', function() {
-                if (window.scrollY > 700) {         
+                if (window.scrollY > 700) {
                     backToTopBtn.classList.add('show');
                 } else {
                     backToTopBtn.classList.remove('show');
@@ -1729,14 +1782,14 @@ if ($is_ajax) {
             const btn = document.getElementById(`bookmark-${newsId}`);
             const icon = btn.querySelector('i');
             const isCurrentlyBookmarked = btn.getAttribute('data-bookmarked') === 'true';
-            
+
             if (btn.classList.contains('processing')) return;
             btn.classList.add('processing');
-            
+
             btn.classList.remove('bookmark-pop');
             void btn.offsetWidth;
             btn.classList.add('bookmark-pop');
-            
+
             if (isCurrentlyBookmarked) {
                 btn.setAttribute('data-bookmarked', 'false');
                 icon.classList.remove('text-yellow-400', 'bookmarked');
@@ -1746,7 +1799,7 @@ if ($is_ajax) {
                 icon.classList.add('text-yellow-400', 'bookmarked');
                 icon.classList.remove('text-white');
             }
-            
+
             try {
                 const response = await fetch('user/bookmarks.php', {
                     method: 'POST',
@@ -1754,7 +1807,10 @@ if ($is_ajax) {
                         'Content-Type': 'application/json',
                         'X-CSRF-Token': CSRF_TOKEN
                     },
-                    body: JSON.stringify({ news_id: newsId, csrf_token: CSRF_TOKEN })
+                    body: JSON.stringify({
+                        news_id: newsId,
+                        csrf_token: CSRF_TOKEN
+                    })
                 });
 
                 const result = await response.json();
@@ -1819,10 +1875,10 @@ if ($is_ajax) {
                         <p class="text-gray-600 mt-4">Shuffling news articles...</p>
                     </div>
                 `;
-                
+
                 const response = await fetch('index.php?action=generate_seed');
                 const data = await response.json();
-                
+
                 if (data.success) {
                     const url = new URL(window.location.href);
                     url.searchParams.set('reshuffle', Date.now());
@@ -1842,7 +1898,7 @@ if ($is_ajax) {
             const openSidebarBtn = document.getElementById('openSidebar');
             const closeSidebarBtn = document.getElementById('closeSidebar');
             const mobileOverlay = document.getElementById('mobileOverlay');
-            
+
             if (openSidebarBtn) {
                 openSidebarBtn.addEventListener('click', function() {
                     sidebar.classList.add('mobile-open');
@@ -1850,21 +1906,21 @@ if ($is_ajax) {
                     document.body.style.overflow = 'hidden';
                 });
             }
-            
+
             if (closeSidebarBtn) {
                 closeSidebarBtn.addEventListener('click', closeSidebar);
             }
-            
+
             if (mobileOverlay) {
                 mobileOverlay.addEventListener('click', closeSidebar);
             }
-            
+
             function closeSidebar() {
                 sidebar.classList.remove('mobile-open');
                 mobileOverlay.classList.remove('active');
                 document.body.style.overflow = '';
             }
-            
+
             const sidebarLinks = sidebar.querySelectorAll('a');
             sidebarLinks.forEach(link => {
                 link.addEventListener('click', closeSidebar);
@@ -1873,7 +1929,7 @@ if ($is_ajax) {
             // Search functionality
             const searchInput = document.getElementById('searchInput');
             const mobileSearchInput = document.getElementById('mobileSearchInput');
-            
+
             function performSearch(query) {
                 if (query.trim() !== '') {
                     const url = new URL(window.location.href);
@@ -1882,7 +1938,7 @@ if ($is_ajax) {
                     window.location.href = url.toString();
                 }
             }
-            
+
             if (searchInput) {
                 searchInput.addEventListener('keypress', function(e) {
                     if (e.key === 'Enter') {
@@ -1890,7 +1946,7 @@ if ($is_ajax) {
                     }
                 });
             }
-            
+
             if (mobileSearchInput) {
                 mobileSearchInput.addEventListener('keypress', function(e) {
                     if (e.key === 'Enter') {
@@ -1922,4 +1978,5 @@ if ($is_ajax) {
         });
     </script>
 </body>
+
 </html>

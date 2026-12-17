@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: newshub-india
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: APP_URL
+        value: https://newshub-india.onrender.com
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_NAME
+        value: newsnest_hub
+      - key: DB_SSL
+        value: "1"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_ENCRYPTION
+        value: tls
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: NewsHub India
+      - key: ADMIN_PORTAL_KEY
+        sync: false
+      - key: AUTHOR_PORTAL_KEY
+        sync: false

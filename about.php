@@ -110,7 +110,7 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
     /* Content spacing */
     .content-wrapper {
         max-width: 1200px;
-        margin: 80px auto 0;
+        margin: 28px auto 0;
         padding: 0 20px;
     }
 
@@ -253,68 +253,7 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
 </head>
 
 <body>
-    <!-- Fixed Navigation -->
-    <nav class="fixed-nav">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16">
-                <!-- Logo -->
-                <a href="index.php"
-                    class="flex items-center space-x-2 text-white hover:text-[#9CCB86] transition-colors">
-                    <i class="fas fa-globe text-xl"></i>
-                    <span class="text-xl font-bold"> News Hub</span>
-                </a>
-
-                <!-- Navigation Controls -->
-                <div class="flex items-center space-x-4">
-                    <!-- Back Button -->
-                    <a href="index.php"
-                        class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-arrow-left"></i>
-                        <span>Back to News</span>
-                    </a>
-
-                    <!-- User Menu / Login Button -->
-                    <?php if (!$is_guest): ?>
-                    <div class="relative group">
-                        <button class="flex items-center space-x-2">
-                            <div
-                                class="w-8 h-8 rounded-full bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white font-semibold">
-                                <?= strtoupper(substr($user_name ?? 'U', 0, 1)) ?>
-                            </div>
-                        </button>
-                        <div
-                            class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
-                            <a href="user/profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                <i class="fas fa-user mr-2"></i> Profile
-                            </a>
-                            <a href="user/bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                <i class="fas fa-bookmark mr-2"></i> Bookmarks
-                            </a>
-                            <a href="user/reading-history.php"
-                                class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                <i class="fas fa-history mr-2"></i> History
-                            </a>
-                            <div class="border-t border-gray-100 mt-2 pt-2">
-                                <a href="user/logout.php" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
-                                    <i class="fas fa-sign-out-alt mr-2"></i> Logout
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <?php else: ?>
-                    <a href="user/register.php"
-                        class="bg-gradient-to-r from-[#71B280] to-[#9CCB86] text-white px-6 py-2 rounded-full hover:shadow-lg transition-all duration-200">
-                        <i class="fas fa-user-plus mr-2"></i> Create Account
-                    </a>
-                    <a href="user/login.php"
-                        class="bg-white/10 backdrop-blur-sm text-white px-6 py-2 rounded-full hover:bg-white/20 transition-all duration-200">
-                        <i class="fas fa-sign-in-alt mr-2"></i> Login
-                    </a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <div class="content-wrapper">
         <!-- Hero Section -->
@@ -522,7 +461,7 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
                                 <label class="block text-gray-700 mb-2 font-medium">Your Email</label>
                                 <input type="email"
                                     class="w-full contact-input px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#71B280]"
-                                    placeholder="john@example.com">
+                                    placeholder="aarav.sharma@newshub.in">
                             </div>
                         </div>
                         <div>
@@ -740,12 +679,11 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
                 </div>
             </div>
         </div>
-
-        <?php include __DIR__ . '/includes/footer.php'; ?>
-        <script src="https://unpkg.com/feather-icons"></script>
-        <script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
-
     </div>
+
+    <?php include __DIR__ . '/includes/footer.php'; ?>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script>if (typeof feather !== 'undefined') { feather.replace(); }</script>
 
     <script>
     // Smooth scrolling for navigation

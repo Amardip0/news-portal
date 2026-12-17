@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "**/*.php": {
+      "runtime": "vercel-php@0.7.1"
+    }
+  },
+  "routes": [
+    { "src": "^/assets/(.*)$", "dest": "/assets/$1" },
+    { "src": "^/uploads/(.*)$", "dest": "/uploads/$1" },
+    { "src": "^/admin/?$", "dest": "/admin/index.php" },
+    { "src": "^/author/?$", "dest": "/author/index.php" },
+    { "src": "^/$", "dest": "/index.php" }
+  ]
+}

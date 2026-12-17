@@ -22,24 +22,25 @@ $table = in_array($requested, $allowedTables, true) ? $requested : '';
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-gray-50">
-    <div class="max-w-7xl mx-auto px-4 py-8">
-        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-            <h1 class="text-3xl font-bold text-[#134E5E]">
-                <i class="fas fa-table mr-2"></i>
-                Preview: <?= e($table ?: 'Select a Table') ?>
-            </h1>
-            <div class="flex items-center gap-3">
-                <form method="GET" class="flex items-center gap-2">
-                    <select name="table" onchange="this.form.submit()" class="px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm">
+<body class="bg-[#F0F7F1]">
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
+    <div class="main-content">
+        <div class="nh-page-hero">
+            <div>
+                <span class="nh-hero-pill"><i class="fas fa-table"></i> Database Explorer</span>
+                <h1>Table Preview: <?= e($table ?: 'Select a Table') ?></h1>
+                <p>Showing up to 50 rows with sensitive credential columns redacted.</p>
+            </div>
+            <div class="nh-hero-actions">
+                <form method="GET" style="margin:0;">
+                    <select name="table" onchange="this.form.submit()" style="padding:9px 14px;border-radius:11px;border:1px solid rgba(255,255,255,0.28);background:#ffffff;color:#134E5E;font-weight:700;font-size:0.88rem;cursor:pointer;">
                         <?php foreach ($allowedTables as $t): ?>
                             <option value="<?= e($t) ?>" <?= $t === $table ? 'selected' : '' ?>><?= e($t) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </form>
-                <a href="schema-viewer.php" class="px-4 py-2 bg-[#134E5E] text-white rounded-lg text-sm hover:opacity-90">
-                    <i class="fas fa-arrow-left mr-1"></i> Back to Schema
-                </a>
+                <a href="schema-viewer.php" class="nh-hero-btn"><i class="fas fa-database"></i> Schema Viewer</a>
+                <a href="erd.php" class="nh-hero-btn nh-hero-btn-solid"><i class="fas fa-project-diagram"></i> ER Diagram</a>
             </div>
         </div>
 

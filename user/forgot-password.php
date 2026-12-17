@@ -16,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $message = "Please enter a valid email address.";
             $alert_class = 'alert-danger';
+        } elseif (!empty($_SESSION['user_otp_cooldown']) && (time() - (int)$_SESSION['user_otp_cooldown']) < 60) {
+            $wait = 60 - (time() - (int)$_SESSION['user_otp_cooldown']);
+            $message = "Please wait {$wait} seconds before requesting another OTP.";
+            $alert_class = 'alert-danger';
         } else {
             $stmt = $conn->prepare("SELECT id, name FROM users WHERE email = ?");
             $stmt->bind_param("s", $email);
@@ -32,7 +36,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $update->execute();
                 $update->close();
 
-                $body = "Hello " . e($user['name']) . ",<br><br>Your password reset OTP is <b>{$otp}</b>. It expires in 10 minutes.";
+                $safeName = e($user['name']);
+                $body = "
+                    <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
+                        <div style='background: linear-gradient(135deg, #134E5E 0%, #71B280 100%); padding: 28px; text-align: center; border-radius: 10px 10px 0 0;'>
+                            <h1 style='color: white; margin: 0;'>Password Reset OTP</h1>
+                            <p style='color: rgba(255,255,255,0.9); margin: 5px 0 0;'>NewsHub Reader Account</p>
+                        </div>
+                        <div style='padding: 28px; background: #f9f9f9; border: 1px solid #ddd;'>
+                            <h2 style='color: #134E5E;'>Hello {$safeName},</h2>
+                            <p style='color: #555; font-size: 15px;'>Use this 6-digit verification code to reset your NewsHub password:</p>
+                            <div style='background: white; padding: 20px; text-align: center; border-radius: 8px; border: 2px dashed #71b280; margin: 20px 0;'>
+                                <h1 style='color: #134E5E; font-size: 36px; letter-spacing: 8px; margin: 0;'>{$otp}</h1>
+                            </div>
+                            <p style='color: #666; font-size: 13px;'>This OTP is valid for 10 minutes. If you did not request this, ignore this email.</p>
+                        </div>
+                    </div>";
                 $mailResult = send_app_email($email, $user['name'], 'Password Reset OTP - NewsHub', $body);
 
                 if (!$mailResult['success']) {
@@ -40,12 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $alert_class = 'alert-danger';
                 } else {
                     $_SESSION['reset_email'] = $email;
+                    $_SESSION['user_otp_cooldown'] = time();
                     unset($_SESSION['otp_attempts']);
                     header("Location: verify-otp.php");
                     exit;
                 }
             } else {
-                // Consistent response to avoid email enumeration
+                $_SESSION['user_otp_cooldown'] = time();
                 $message = "If an account exists for that email, an OTP has been sent.";
                 $alert_class = 'alert-info';
             }
@@ -60,280 +80,90 @@ $conn->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forgot Password - NewsHub</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        /* ===== Forest Theme (same as your provided reset page) ===== */
-        :root {
-            --forest-green: #134E5E;
-            --forest-dark: #0a2f3a;
-            --forest-light: #71b280;
-            --forest-accent: #11998e;
-            --forest-mint: #a8d5b5;
-            --forest-bg: #f0f7f1;
-            --forest-card: #ffffff;
-            --forest-border: #e8f5e9;
-            --forest-success: #2ecc71;
-            --forest-danger: #e74c3c;
-            --forest-warning: #f39c12;
-            --gradient-start: #134E5E;
-            --gradient-end: #11998e;
-            --box-shadow: 0 15px 35px rgba(19, 78, 94, 0.15);
-            --glow-shadow: 0 0 20px rgba(113, 178, 128, 0.3);
-            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            background: linear-gradient(135deg, #0a2f3a 0%, #134E5E 50%, #11998e 100%);
-            background-size: cover;
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            color: var(--forest-green);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            position: relative;
-            overflow-x: hidden;
-        }
-
-        body::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: 
-                radial-gradient(circle at 20% 80%, rgba(19, 78, 94, 0.1) 0%, transparent 50%),
-                radial-gradient(circle at 80% 20%, rgba(113, 178, 128, 0.1) 0%, transparent 50%),
-                linear-gradient(135deg, rgba(240, 247, 241, 0.95) 0%, rgba(232, 245, 233, 0.9) 100%);
-            z-index: -1;
-            animation: forestGlow 10s infinite alternate;
-        }
-
-        @keyframes forestGlow {
-            0% { opacity: 0.85; }
-            100% { opacity: 0.95; }
-        }
-
-        .leaf {
-            position: absolute;
-            width: 30px;
-            height: 30px;
-            background: linear-gradient(135deg, var(--forest-light) 0%, var(--forest-green) 100%);
-            clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-            opacity: 0.1;
-            animation: floatLeaf 25s infinite linear;
-            z-index: -1;
-        }
-
-        @keyframes floatLeaf {
-            0% { transform: translateY(100vh) rotate(0deg) translateX(-20px); opacity: 0; }
-            10% { opacity: 0.1; }
-            90% { opacity: 0.1; }
-            100% { transform: translateY(-100px) rotate(720deg) translateX(20px); opacity: 0; }
-        }
-
-        .container { animation: containerAppear 1s ease-out; }
-        @keyframes containerAppear {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .card {
-            background: var(--forest-card);
-            border-radius: 20px;
-            box-shadow: var(--box-shadow), var(--glow-shadow);
-            border: 2px solid var(--forest-border);
-            overflow: hidden;
-            transition: var(--transition);
-        }
-        .card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 20px 40px rgba(19, 78, 94, 0.2), 0 0 30px rgba(113, 178, 128, 0.4);
-        }
-
-        .card-header {
-            background: linear-gradient(135deg, var(--forest-green) 0%, var(--forest-dark) 100%);
-            color: white;
-            text-align: center;
-            padding: 2.5rem 1.5rem;
-            position: relative;
-            overflow: hidden;
-        }
-        .card-header::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(90deg, transparent, var(--forest-light), transparent);
-        }
-        .card-header h3 {
-            font-weight: 800;
-            margin-bottom: 0.5rem;
-            background: linear-gradient(135deg, #71b280 0%, #ffffff 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            text-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-
-        .card-body { padding: 2.5rem; }
-
-        .form-label {
-            font-weight: 700;
-            color: var(--forest-green);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .form-control {
-            border-radius: 12px;
-            padding: 0.85rem 1rem;
-            border: 2px solid var(--forest-border);
-            transition: var(--transition);
-            font-size: 1rem;
-            background: white;
-            color: var(--forest-green);
-            font-weight: 500;
-            box-shadow: 0 2px 8px rgba(19, 78, 94, 0.05);
-        }
-        .form-control:focus {
-            border-color: var(--forest-light);
-            box-shadow: 0 0 0 4px rgba(113, 178, 128, 0.2);
-            transform: translateY(-1px);
-            outline: none;
-        }
-
-        .btn-success {
-            background: linear-gradient(135deg, #134E5E 0%, #71B280 100%);
-            border: none;
-            border-radius: 12px;
-            padding: 0.85rem;
-            font-weight: 700;
-            font-size: 1rem;
-            transition: var(--transition);
-            position: relative;
-            overflow: hidden;
-            box-shadow: 0 6px 20px rgba(46, 204, 113, 0.3);
-            width: 100%;
-            margin-top: 1rem;
-        }
-        .btn-success::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-            transition: 0.5s;
-        }
-        .btn-success:hover::before { left: 100%; }
-        .btn-success:hover {
-            background: linear-gradient(135deg, #0a2f3a 0%, #134E5E 100%);
-            transform: translateY(-3px);
-            box-shadow: 0 10px 25px rgba(46, 204, 113, 0.4);
-        }
-
-        .login-link {
-            text-align: center;
-            margin-top: 1.5rem;
-            padding-top: 1.5rem;
-            border-top: 1px solid var(--forest-border);
-        }
-        .login-link a {
-            color: var(--forest-light);
-            text-decoration: none;
-            font-weight: 600;
-            transition: var(--transition);
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 0.5rem 1rem;
-            border-radius: 8px;
-        }
-        .login-link a:hover {
-            color: var(--forest-green);
-            background: rgba(113, 178, 128, 0.1);
-            transform: translateX(-5px);
-        }
-
-        .alert {
-            border-radius: 12px;
-            border: none;
-            box-shadow: var(--box-shadow);
-            padding: 1.25rem 1.5rem;
-            animation: alertSlide 0.5s ease-out;
-            border-left: 4px solid;
-            margin-bottom: 1.5rem;
-        }
-        @keyframes alertSlide {
-            from { opacity: 0; transform: translateX(-30px); }
-            to { opacity: 1; transform: translateX(0); }
-        }
-        .alert-success { background: linear-gradient(135deg, rgba(46,204,113,0.1), rgba(46,204,113,0.05)); border-left-color: var(--forest-success); }
-        .alert-danger { background: linear-gradient(135deg, rgba(231,76,60,0.1), rgba(231,76,60,0.05)); border-left-color: var(--forest-danger); }
-        .alert-info { background: linear-gradient(135deg, rgba(52,152,219,0.1), rgba(52,152,219,0.05)); border-left-color: #3498db; }
-    </style>
+    <title>Forgot Password — NewsHub India</title>
+    <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body>
-    <!-- Floating leaves for ambiance -->
-    <div class="leaf" style="top: 10%; left: 5%;"></div>
-    <div class="leaf" style="top: 30%; right: 8%; animation-delay: -5s;"></div>
-    <div class="leaf" style="bottom: 20%; left: 15%; animation-delay: -12s;"></div>
+<body class="nh-auth-body">
+    <div class="nh-auth-shell">
+        <aside class="nh-auth-aside">
+            <a href="../index.php" class="nh-auth-brand">
+                <span class="nh-auth-logo"><i class="fas fa-key"></i></span>
+                <span>
+                    <span class="nh-auth-brand-name">NewsHub</span>
+                    <span class="nh-auth-brand-sub">Account Recovery</span>
+                </span>
+            </a>
 
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-6 col-lg-5">
-                <div class="card">
-                    <div class="card-header">
-                        <h3><i class="fas fa-lock me-2"></i>Forgot Password</h3>
-                        <p class="mb-0 opacity-75">Enter your email to receive OTP</p>
-                    </div>
-                    <div class="card-body">
-                        <?php if ($message): ?>
-                            <div class="alert <?= $alert_class ?> alert-dismissible fade show" role="alert">
-                                <div class="d-flex align-items-center">
-                                    <i class="fas <?= ($alert_class=='alert-success')?'fa-check-circle':(($alert_class=='alert-danger')?'fa-exclamation-triangle':'fa-info-circle') ?> me-2 fs-4"></i>
-                                    <div><?= e($message) ?></div>
-                                </div>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                            </div>
-                        <?php endif; ?>
+            <div class="nh-auth-aside-copy">
+                <span class="nh-auth-pill"><i class="fas fa-envelope-open-text"></i> Step 1 of 3</span>
+                <h1>Recover Your Reader Account Safely.</h1>
+                <p>Enter your registered email address and we will send a time-limited 6-digit OTP straight to your inbox.</p>
 
-                        <form method="POST">
-                            <?= csrf_field() ?>
-                            <div class="mb-4">
-                                <label class="form-label">
-                                    <i class="fas fa-envelope"></i> Email Address
-                                </label>
-                                <input type="email" name="email" class="form-control" placeholder="your@email.com" required autofocus>
-                            </div>
+                <ul class="nh-auth-points">
+                    <li><i class="fas fa-clock"></i> 10-minute OTP validity window</li>
+                    <li><i class="fas fa-shield-halved"></i> Brute-force cooldown protection</li>
+                    <li><i class="fas fa-lock"></i> Encrypted bcrypt password update</li>
+                </ul>
+            </div>
 
-                            <button type="submit" class="btn btn-success">
-                                <i class="fas fa-paper-plane me-2"></i>Send OTP
-                            </button>
-                        </form>
+            <div class="nh-auth-aside-foot">
+                &copy; <?= date('Y') ?> NewsHub India &bull; Verified Email Recovery
+            </div>
+        </aside>
 
-                        <div class="login-link">
-                            <a href="login.php"><i class="fas fa-arrow-left"></i> Back to Login</a>
-                        </div>
+        <main class="nh-auth-panel">
+            <div class="nh-step-bar" aria-label="Recovery progress">
+                <div class="nh-step-dot active"></div>
+                <div class="nh-step-dot"></div>
+                <div class="nh-step-dot"></div>
+            </div>
+
+            <div class="nh-auth-heading">
+                <h2>Forgot your password?</h2>
+                <p>Remembered it? <a href="login.php">Back to Sign In</a></p>
+            </div>
+
+            <?php if ($message): ?>
+                <?php $nhAlertCls = $alert_class === 'alert-info' ? 'nh-alert-info' : 'nh-alert-danger'; ?>
+                <div class="nh-alert <?= $nhAlertCls ?>" role="alert">
+                    <i class="fas <?= $alert_class === 'alert-info' ? 'fa-info-circle' : 'fa-exclamation-circle' ?>" style="margin-top:2px;"></i>
+                    <div><?= e($message) ?></div>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" id="forgotForm" novalidate>
+                <?= csrf_field() ?>
+
+                <div class="nh-field">
+                    <label for="email">Registered Email Address</label>
+                    <div class="nh-input-wrap">
+                        <i class="fas fa-envelope nh-input-icon"></i>
+                        <input type="email" class="nh-input" id="email" name="email"
+                               value="<?= e($_POST['email'] ?? '') ?>"
+                               placeholder="reader@newshub.in" required autocomplete="email" autofocus>
                     </div>
                 </div>
+
+                <button type="submit" class="nh-btn-primary" id="submitBtn">
+                    <i class="fas fa-paper-plane"></i>
+                    <span>Send 6-Digit OTP</span>
+                </button>
+            </form>
+
+            <div class="nh-auth-links">
+                <a href="login.php"><i class="fas fa-arrow-left"></i> Reader Sign In</a>
+                <a href="register.php"><i class="fas fa-user-plus"></i> Create Account</a>
+                <a href="../index.php"><i class="fas fa-home"></i> Home Feed</a>
             </div>
-        </div>
+        </main>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('forgotForm').addEventListener('submit', function () {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Sending OTP...</span>';
+        });
+    </script>
 </body>
 </html>

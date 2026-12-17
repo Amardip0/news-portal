@@ -21,7 +21,7 @@ if (!$is_guest) {
 
 // Fetch news with author details
 $stmt = $conn->prepare("
-    SELECT n.*, a.name as author_name, a.email as author_email
+    SELECT n.*, COALESCE(a.name, 'NewsHub Editorial Team') as author_name, a.email as author_email
     FROM news n
     LEFT JOIN authors a ON n.author_id = a.id
     WHERE n.id = ? AND n.status = 'published'
@@ -36,24 +36,14 @@ if (!$news) {
     exit;
 }
 
-// For GUEST users, track viewed articles
+// For GUEST users, enforce persistent DB + signed-cookie + IP-bound 15-article reading limit
+$guest_state = null;
 if ($is_guest) {
-    if (!isset($_SESSION['guest_id'])) {
-        $_SESSION['guest_id'] = 'guest_' . uniqid();
-        $_SESSION['guest_viewed_articles'] = [];
-        $_SESSION['guest_view_count'] = 0;
-    }
-
-    if (!in_array($news_id, $_SESSION['guest_viewed_articles'])) {
-        $_SESSION['guest_viewed_articles'][] = $news_id;
-        $_SESSION['guest_view_count'] = count($_SESSION['guest_viewed_articles']);
-
-        if ($_SESSION['guest_view_count'] > 15) {
-            array_pop($_SESSION['guest_viewed_articles']);
-            $_SESSION['guest_view_count'] = count($_SESSION['guest_viewed_articles']);
-            header("Location: article-limit.php?id=" . $news_id);
-            exit;
-        }
+    $guest_check = nh_guest_check_and_record_view($conn, $news_id);
+    $guest_state = $guest_check['state'];
+    if (!$guest_check['allowed']) {
+        header("Location: reading-limit.php?id=" . $news_id);
+        exit;
     }
 }
 // === READING HISTORY & VIEW TRACKING ===
@@ -248,47 +238,91 @@ $comment_success = $_SESSION['nh_comment_success'] ?? '';
 unset($_SESSION['nh_comment_error'], $_SESSION['nh_comment_success']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_comment_id'])) {
+    $isAjaxComment = !empty($_POST['ajax_comment']);
     if ($is_guest) {
-        $_SESSION['nh_comment_error'] = "Please login to delete comments.";
+        $msg = "Please login to delete comments.";
+        if ($isAjaxComment) json_response(['success' => false, 'message' => $msg], 401);
+        $_SESSION['nh_comment_error'] = $msg;
     } elseif (!verify_csrf()) {
-        $_SESSION['nh_comment_error'] = "Invalid security token. Please refresh and try again.";
+        $msg = "Invalid security token. Please refresh and try again.";
+        if ($isAjaxComment) json_response(['success' => false, 'message' => $msg], 403);
+        $_SESSION['nh_comment_error'] = $msg;
     } else {
         $del_cid = (int)$_POST['delete_comment_id'];
         $del_stmt = $conn->prepare("DELETE FROM comments WHERE id = ? AND news_id = ? AND user_id = ?");
         $del_stmt->bind_param("iii", $del_cid, $news_id, $viewer_uid);
         if ($del_stmt->execute() && $del_stmt->affected_rows > 0) {
+            $del_stmt->close();
+            if ($isAjaxComment) {
+                $cnt_stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM comments WHERE news_id = ? AND COALESCE(status, 'approved') = 'approved'");
+                $cnt_stmt->bind_param("i", $news_id);
+                $cnt_stmt->execute();
+                $total_c = (int)($cnt_stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+                $cnt_stmt->close();
+                json_response(['success' => true, 'message' => 'Comment deleted successfully.', 'deleted_id' => $del_cid, 'total_comments' => $total_c]);
+            }
             $_SESSION['nh_comment_success'] = "Comment deleted successfully.";
         } else {
+            $del_stmt->close();
+            if ($isAjaxComment) json_response(['success' => false, 'message' => 'Unable to delete comment.'], 400);
             $_SESSION['nh_comment_error'] = "Unable to delete comment.";
         }
-        $del_stmt->close();
     }
-    header("Location: view-news.php?id=" . $news_id . "#commentsSection");
+    header("Location: article.php?id=" . $news_id . "#commentsSection");
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['comment'])) {
+    $isAjaxComment = !empty($_POST['ajax_comment']);
     if ($is_guest) {
-        $_SESSION['nh_comment_error'] = "Please login to post comments.";
+        $msg = "Please login to post comments.";
+        if ($isAjaxComment) json_response(['success' => false, 'message' => $msg], 401);
+        $_SESSION['nh_comment_error'] = $msg;
     } elseif (!verify_csrf()) {
-        $_SESSION['nh_comment_error'] = "Invalid security token. Please refresh and try again.";
+        $msg = "Invalid security token. Please refresh and try again.";
+        if ($isAjaxComment) json_response(['success' => false, 'message' => $msg], 403);
+        $_SESSION['nh_comment_error'] = $msg;
     } else {
         $comment_text = trim($_POST['comment']);
         if (empty($comment_text)) {
+            if ($isAjaxComment) json_response(['success' => false, 'message' => 'Comment cannot be empty.'], 400);
             $_SESSION['nh_comment_error'] = "Comment cannot be empty.";
         } else {
             $comment_text = substr($comment_text, 0, 500);
             $stmt = $conn->prepare("INSERT INTO comments (news_id, user_id, comment, status) VALUES (?, ?, ?, 'approved')");
             $stmt->bind_param("iis", $news_id, $viewer_uid, $comment_text);
             if ($stmt->execute()) {
+                $newCid = (int)$stmt->insert_id;
+                $stmt->close();
+                if ($isAjaxComment) {
+                    $cnt_stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM comments WHERE news_id = ? AND COALESCE(status, 'approved') = 'approved'");
+                    $cnt_stmt->bind_param("i", $news_id);
+                    $cnt_stmt->execute();
+                    $total_c = (int)($cnt_stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+                    $cnt_stmt->close();
+                    $authorLabel = (string)($_SESSION['user_name'] ?? 'Reader');
+                    json_response([
+                        'success'        => true,
+                        'message'        => 'Comment posted successfully!',
+                        'total_comments' => $total_c,
+                        'comment'        => [
+                            'id'         => $newCid,
+                            'name'       => $authorLabel,
+                            'initials'   => strtoupper(substr($authorLabel, 0, 2)),
+                            'comment'    => $comment_text,
+                            'created_at' => date('M j, Y \a\t h:i A'),
+                        ],
+                    ]);
+                }
                 $_SESSION['nh_comment_success'] = "Comment posted successfully!";
             } else {
+                $stmt->close();
+                if ($isAjaxComment) json_response(['success' => false, 'message' => 'Failed to post comment.'], 500);
                 $_SESSION['nh_comment_error'] = "Failed to post comment. Please try again.";
             }
-            $stmt->close();
         }
     }
-    header("Location: view-news.php?id=" . $news_id . "#commentsSection");
+    header("Location: article.php?id=" . $news_id . "#commentsSection");
     exit;
 }
 
@@ -464,7 +498,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
         /* Content spacing */
         .content-wrapper {
             max-width: 1200px;
-            margin: 80px auto 0;
+            margin: 28px auto 0;
             padding: 0 20px;
         }
 
@@ -592,72 +626,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
     <!-- Reading Progress Bar -->
     <div class="reading-progress" id="readingProgress"></div>
 
-    <!-- Fixed Navigation -->
-    <nav class="fixed-nav">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16">
-                <!-- Logo -->
-                <a href="index.php" class="flex items-center space-x-2 text-white hover:text-[#9CCB86] transition-colors">
-                    <i class="fas fa-globe text-xl"></i>
-                    <span class="text-xl font-bold">News Hub</span>
-                </a>
-
-                <!-- Navigation Controls -->
-                <div class="flex items-center space-x-4">
-                    <!-- Guest Counter -->
-                    <?php if ($is_guest): ?>
-                        <div class="bg-white/10 backdrop-blur-sm px-4 py-2 rounded-full text-sm text-white">
-                            <i class="fas fa-eye mr-1"></i>
-                            <?= $_SESSION['guest_view_count'] ?? 0 ?>/15 articles
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Back Button -->
-                    <a href="index.php" 
-                       class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-arrow-left"></i>
-                        <span>Back to News</span>
-                    </a>
-
-                    <!-- User Menu / Login Button -->
-                    <?php if (!$is_guest): ?>
-                        <div class="relative group">
-                            <button class="flex items-center space-x-2">
-                                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white font-semibold">
-                                    <?= strtoupper(substr($_SESSION['user_name'] ?? 'U', 0, 1)) ?>
-                                </div>
-                            </button>
-                            <div class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-2 z-50 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
-                                <a href="user/profile.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fas fa-user mr-2"></i> Profile
-                                </a>
-                                <a href="user/bookmarks.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fas fa-bookmark mr-2"></i> Bookmarks
-                                </a>
-                                <a href="user/reading-history.php" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                    <i class="fas fa-history mr-2"></i> History
-                                </a>
-                                <div class="border-t border-gray-100 mt-2 pt-2">
-                                    <a href="user/logout.php" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-50">
-                                        <i class="fas fa-sign-out-alt mr-2"></i> Logout
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <a href="user/register.php" 
-                           class="bg-gradient-to-r from-[#71B280] to-[#9CCB86] text-white px-6 py-2 rounded-full hover:shadow-lg transition-all duration-200">
-                            <i class="fas fa-user-plus mr-2"></i> Create Account
-                        </a>
-                        <a href="user/login.php" 
-                           class="bg-white/10 backdrop-blur-sm text-white px-6 py-2 rounded-full hover:bg-white/20 transition-all duration-200">
-                            <i class="fas fa-sign-in-alt mr-2"></i> Login
-                        </a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <!-- Toast Notification -->
     <div id="toast" class="fixed top-20 right-4 z-50 hidden">
@@ -687,7 +656,9 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <h3 class="text-lg font-bold text-gray-900">You're viewing as a Guest</h3>
                         <p class="text-gray-700">
                             <?php 
-                            $remaining_views = 15 - ($_SESSION['guest_view_count'] ?? 0);
+                            $remaining_views = isset($guest_state['remaining'])
+                                ? (int)$guest_state['remaining']
+                                : max(0, GUEST_MAX_FREE_ARTICLES - (int)($_SESSION['guest_view_count'] ?? 0));
                             echo "You have <span class='font-bold text-[#134E5E]'>$remaining_views</span> free article views remaining.";
                             ?>
                         </p>
@@ -808,23 +779,17 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         </div>
                     </div>
 
-                    <!-- Featured Image -->
-                    <?php if (!empty($news['image'])):
-                        $image_path = resolve_media_url($news['image']);
+                    <!-- Featured Image (or animated NewsHub editorial visual when omitted) -->
+                    <?php
+                        $image_path = resolve_media_url($news['image'] ?? '', 'assets/images/news-fallback.svg');
+                        $fallback_svg = app_url('assets/images/news-fallback.svg');
                     ?>
-                        <div class="mb-8 rounded-xl overflow-hidden">
+                        <div class="mb-8 rounded-xl overflow-hidden bg-[#0a2f3a]">
                             <img src="<?= htmlspecialchars($image_path) ?>"
                                  alt="<?= htmlspecialchars($news['title']) ?>"
                                  class="w-full h-auto max-h-[500px] object-cover hover:scale-105 transition-transform duration-700"
-                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                            <div class="w-full h-64 bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white hidden">
-                                <div class="text-center">
-                                    <i class="fas fa-image text-5xl mb-4 opacity-50"></i>
-                                    <p class="text-lg font-medium">Featured Image</p>
-                                </div>
-                            </div>
+                                 onerror="this.onerror=null; this.src='<?= htmlspecialchars($fallback_svg) ?>';">
                         </div>
-                    <?php endif; ?>
 
                     <!-- Article Content -->
                     <div class="article-content prose prose-lg max-w-none">
@@ -880,7 +845,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                     </span>
                                 </div>
                             <?php else: ?>
-                                <a href="user/login.php?redirect=<?= urlencode('view-news.php?id=' . $news_id) ?>"
+                                <a href="user/login.php?redirect=<?= urlencode('article.php?id=' . $news_id) ?>"
                                    class="inline-flex items-center gap-2 bg-[#134E5E] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#0a2f3a] transition">
                                     <i class="fas fa-sign-in-alt"></i> Login to Rate
                                 </a>
@@ -948,7 +913,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <div class="flex items-center justify-between mb-6">
                             <h2 class="text-2xl font-bold text-gray-900">
                                 Comments 
-                                <span class="text-[#71B280]">(<?= $comments_res->num_rows ?>)</span>
+                                <span id="commentsCountBadge" class="text-[#71B280]">(<?= $comments_res->num_rows ?>)</span>
                             </h2>
                             <button onclick="scrollToComments()" 
                                     class="text-[#71B280] hover:text-[#134E5E] transition-colors">
@@ -977,7 +942,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <!-- Comment Form -->
                         <div id="commentForm" class="mb-8">
                             <?php if (!$is_guest): ?>
-                                <form method="POST" class="space-y-4">
+                                <form method="POST" id="asyncCommentForm" class="space-y-4">
                                     <?= csrf_field() ?>
                                     <div>
                                         <textarea name="comment"
@@ -1011,7 +976,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                     $comment_date = date('M j, Y \a\t h:i A', strtotime($comment['created_at']));
                                     $initials = strtoupper(substr($comment['name'], 0, 2));
                                 ?>
-                                    <div class="comment-item p-4 bg-gray-50 rounded-xl hover-lift">
+                                    <div class="comment-item p-4 bg-gray-50 rounded-xl hover-lift" data-comment-id="<?= (int)$comment['id'] ?>">
                                         <div class="flex space-x-4">
                                             <!-- Avatar -->
                                             <div class="flex-shrink-0">
@@ -1030,7 +995,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                                         </div>
                                                     </div>
                                                     <?php if (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$comment['user_id']): ?>
-                                                        <form method="POST" onsubmit="return confirm('Delete your comment?');" class="inline">
+                                                        <form method="POST" class="inline async-delete-comment-form">
                                                             <?= csrf_field() ?>
                                                             <input type="hidden" name="delete_comment_id" value="<?= (int)$comment['id'] ?>">
                                                             <button type="submit" class="text-gray-400 hover:text-red-500 transition-colors" title="Delete Comment">
@@ -1126,19 +1091,18 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                             <?php while ($related = $related_res->fetch_assoc()):
                                 $related_date = date('M j', strtotime($related['created_at']));
                             ?>
-                                <a href="view-news.php?id=<?= $related['id'] ?>" class="block group">
+                                <a href="article.php?id=<?= $related['id'] ?>" class="block group">
                                     <div class="flex space-x-3 p-3 rounded-xl hover:bg-gray-50 transition-colors">
-                                        <?php if (!empty($related['image'])):
-                                            $related_image = resolve_media_url($related['image']);
+                                        <?php
+                                            $related_image = resolve_media_url($related['image'] ?? '', 'assets/images/news-fallback.svg');
                                         ?>
                                             <div class="flex-shrink-0">
-                                                <div class="w-16 h-16 rounded-lg overflow-hidden bg-gray-200">
+                                                <div class="w-16 h-16 rounded-lg overflow-hidden bg-[#0a2f3a]">
                                                     <img src="<?= htmlspecialchars($related_image) ?>" 
                                                          alt="<?= htmlspecialchars($related['title']) ?>"
                                                          class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300">
                                                 </div>
                                             </div>
-                                        <?php endif; ?>
                                         <div class="flex-1 min-w-0">
                                             <h4 class="font-medium text-gray-900 group-hover:text-[#71B280] transition-colors line-clamp-2">
                                                 <?= htmlspecialchars($related['title']) ?>
@@ -1252,55 +1216,9 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                 <?php endif; ?>
             </div>
         </div>
-
-        <!-- Footer -->
-        <footer class="mt-12 pt-8 border-t border-gray-200">
-            <div class="bg-gradient-to-r from-[#134E5E] to-[#71B280] rounded-2xl p-8 text-white">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-                    <div>
-                        <div class="flex items-center space-x-2 mb-4">
-                            <i class="fas fa-globe text-2xl text-[#9CCB86]"></i>
-                            <h3 class="text-2xl font-bold">News Hub</h3>
-                        </div>
-                        <p class="text-white/80">Stay informed with the latest news from around the world. Quality journalism, trusted sources.</p>
-                    </div>
-                    <div>
-                        <h4 class="font-semibold mb-4">Quick Links</h4>
-                        <ul class="space-y-2">
-                            <li><a href="index.php" class="hover:text-[#9CCB86] transition-colors">Home</a></li>
-                            <li><a href="trending.php" class="hover:text-[#9CCB86] transition-colors">Trending</a></li>
-                            <li><a href="about.php" class="hover:text-[#9CCB86] transition-colors">About Us</a></li>
-                            <li><a href="contact.php" class="hover:text-[#9CCB86] transition-colors">Contact</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="font-semibold mb-4">For Guests</h4>
-                        <ul class="space-y-2">
-                            <li><a href="user/register.php" class="hover:text-[#9CCB86] transition-colors">Create Account</a></li>
-                            <li><a href="user/login.php" class="hover:text-[#9CCB86] transition-colors">Login</a></li>
-                            <li><a href="trending.php" class="hover:text-[#9CCB86] transition-colors">Trending Stories</a></li>
-                            <li><a href="about.php" class="hover:text-[#9CCB86] transition-colors">FAQ</a></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="font-semibold mb-4">Connect</h4>
-                        <div class="flex space-x-3">
-                            <a href="#" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
-                                <i class="fab fa-facebook-f"></i>
-                            </a>
-                            <a href="#" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
-                                <i class="fab fa-twitter"></i>
-                            </a>
-                            <a href="#" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
-                                <i class="fab fa-instagram"></i>
-                            </a>
-                        </div>
-                        <p class="text-sm mt-6 text-white/70">© <?= date('Y') ?> News Hub. All rights reserved.</p>
-                    </div>
-                </div>
-            </div>
-        </footer>
     </div>
+
+    <?php include __DIR__ . '/includes/footer.php'; ?>
 
     <script>
         // Reading Progress Bar
@@ -1579,6 +1497,121 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
             // Scroll to comments if comment was just posted
             if (window.location.hash === '#comment') {
                 scrollToComments();
+            }
+
+            // Async comment submission & deletion
+            const commentForm = document.getElementById('asyncCommentForm');
+            const commentsList = document.getElementById('commentsList');
+            const countBadge = document.getElementById('commentsCountBadge');
+            const csrfTok = <?= json_encode(csrf_token()) ?>;
+
+            function attachDeleteHandler(formEl) {
+                if (!formEl) return;
+                formEl.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    if (!confirm('Delete your comment?')) return;
+                    const fd = new FormData(formEl);
+                    fd.append('ajax_comment', '1');
+                    try {
+                        const res = await fetch('', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            showToast((data && data.message) || 'Could not delete comment', 'error');
+                            return;
+                        }
+                        const item = formEl.closest('.comment-item');
+                        if (item) item.remove();
+                        if (countBadge) countBadge.textContent = '(' + data.total_comments + ')';
+                        showToast(data.message, 'success');
+                    } catch (err) {
+                        showToast('Network error while deleting comment', 'error');
+                    }
+                });
+            }
+
+            document.querySelectorAll('.async-delete-comment-form').forEach(attachDeleteHandler);
+
+            if (commentForm && commentsList) {
+                commentForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    const fd = new FormData(commentForm);
+                    fd.append('ajax_comment', '1');
+                    const btn = commentForm.querySelector('button[type="submit"]');
+                    if (btn) btn.disabled = true;
+                    try {
+                        const res = await fetch('', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            showToast((data && data.message) || 'Failed to post comment', 'error');
+                            return;
+                        }
+                        const c = data.comment;
+                        const emptyMsg = commentsList.querySelector('.fa-comment-slash');
+                        if (emptyMsg && emptyMsg.closest('.text-center')) {
+                            emptyMsg.closest('.text-center').remove();
+                        }
+
+                        const card = document.createElement('div');
+                        card.className = 'comment-item p-4 bg-gray-50 rounded-xl hover-lift';
+                        card.dataset.commentId = c.id;
+
+                        const wrap = document.createElement('div');
+                        wrap.className = 'flex space-x-4';
+
+                        const avWrap = document.createElement('div');
+                        avWrap.className = 'flex-shrink-0';
+                        const av = document.createElement('div');
+                        av.className = 'w-12 h-12 rounded-full bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white font-bold';
+                        av.textContent = c.initials || 'RD';
+                        avWrap.appendChild(av);
+
+                        const body = document.createElement('div');
+                        body.className = 'flex-1';
+                        const header = document.createElement('div');
+                        header.className = 'flex items-center justify-between mb-2';
+                        const meta = document.createElement('div');
+                        const nm = document.createElement('div');
+                        nm.className = 'font-semibold text-gray-800';
+                        nm.textContent = c.name;
+                        const dt = document.createElement('div');
+                        dt.className = 'text-sm text-gray-500';
+                        dt.textContent = c.created_at;
+                        meta.appendChild(nm);
+                        meta.appendChild(dt);
+
+                        const delForm = document.createElement('form');
+                        delForm.method = 'POST';
+                        delForm.className = 'inline async-delete-comment-form';
+                        delForm.innerHTML = '<input type="hidden" name="csrf_token" value="' + csrfTok + '">'
+                            + '<input type="hidden" name="delete_comment_id" value="' + parseInt(c.id, 10) + '">'
+                            + '<button type="submit" class="text-gray-400 hover:text-red-500 transition-colors" title="Delete Comment"><i class="fas fa-trash-alt"></i></button>';
+                        attachDeleteHandler(delForm);
+
+                        header.appendChild(meta);
+                        header.appendChild(delForm);
+
+                        const txt = document.createElement('p');
+                        txt.className = 'text-gray-700 leading-relaxed';
+                        txt.textContent = c.comment;
+
+                        body.appendChild(header);
+                        body.appendChild(txt);
+                        wrap.appendChild(avWrap);
+                        wrap.appendChild(body);
+                        card.appendChild(wrap);
+                        commentsList.prepend(card);
+
+                        if (countBadge) countBadge.textContent = '(' + data.total_comments + ')';
+                        commentForm.reset();
+                        const charCnt = document.getElementById('charCount');
+                        if (charCnt) charCnt.textContent = '0';
+                        showToast(data.message, 'success');
+                    } catch (err) {
+                        showToast('Network error while posting comment', 'error');
+                    } finally {
+                        if (btn) btn.disabled = false;
+                    }
+                });
             }
         });
 

@@ -416,7 +416,7 @@ $user_id = (int)$_SESSION['user_id'];
         // Load statistics
         async function loadStats(silent = false) {
             try {
-                const response = await fetch('../ajax/reading-history.php?action=stats');
+                const response = await fetch('../api/reading-history.php?action=stats');
                 const data = await response.json();
                 
                 if (data.success) {
@@ -481,7 +481,7 @@ $user_id = (int)$_SESSION['user_id'];
                 document.getElementById('historyContent').style.display = 'none';
                 document.getElementById('paginationSection').classList.add('d-none');
                 
-                const response = await fetch(`../ajax/reading-history.php?action=list&page=${page}&view=${viewMode}`);
+                const response = await fetch(`../api/reading-history.php?action=list&page=${page}&view=${viewMode}`);
                 const data = await response.json();
                 
                 if (data.success) {
@@ -571,7 +571,7 @@ $user_id = (int)$_SESSION['user_id'];
                                         <small class="time-badge">${escapeHistHtml(readDate)}</small>
                                     </div>
                                     <h5 class="fw-bold mb-2" style="color: var(--dark-green);">
-                                        <a href="../view-news.php?id=${Number(item.news_id)}" 
+                                        <a href="../article.php?id=${Number(item.news_id)}" 
                                            class="text-decoration-none" 
                                            style="color: var(--dark-green);">
                                             ${escapeHistHtml(item.title.substring(0, 60))}${item.title.length > 60 ? '...' : ''}
@@ -588,7 +588,7 @@ $user_id = (int)$_SESSION['user_id'];
                                             <i class="fas fa-eye me-1"></i> ${Number(item.views || 0)} views
                                         </small>
                                         <div>
-                                            <a href="../view-news.php?id=${Number(item.news_id)}" 
+                                            <a href="../article.php?id=${Number(item.news_id)}" 
                                                class="btn btn-sm btn-outline-primary me-2">
                                                 <i class="fas fa-eye me-1"></i> Read
                                             </a>
@@ -645,7 +645,7 @@ $user_id = (int)$_SESSION['user_id'];
                                             </button>
                                             <ul class="dropdown-menu">
                                                 <li>
-                                                    <a class="dropdown-item" href="../view-news.php?id=${Number(item.news_id)}">
+                                                    <a class="dropdown-item" href="../article.php?id=${Number(item.news_id)}">
                                                         <i class="fas fa-eye me-2"></i> Read Again
                                                     </a>
                                                 </li>
@@ -659,7 +659,7 @@ $user_id = (int)$_SESSION['user_id'];
                                         </div>
                                     </div>
                                     <h5 class="fw-bold mb-2">
-                                        <a href="../view-news.php?id=${Number(item.news_id)}" 
+                                        <a href="../article.php?id=${Number(item.news_id)}" 
                                            class="text-decoration-none" 
                                            style="color: var(--dark-green);">
                                             ${escapeHistHtml(item.title)}
@@ -677,7 +677,7 @@ $user_id = (int)$_SESSION['user_id'];
                                             <i class="fas fa-eye me-1"></i> ${Number(item.views || 0)} views
                                         </small>
                                         <div>
-                                            <a href="../view-news.php?id=${Number(item.news_id)}" 
+                                            <a href="../article.php?id=${Number(item.news_id)}" 
                                                class="btn btn-sm btn-primary me-2">
                                                 <i class="fas fa-book-open me-1"></i> Read Article
                                             </a>
@@ -754,7 +754,7 @@ $user_id = (int)$_SESSION['user_id'];
             }
             
             try {
-                const response = await fetch('../ajax/reading-history.php?action=remove', {
+                const response = await fetch('../api/reading-history.php?action=remove', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -794,7 +794,7 @@ $user_id = (int)$_SESSION['user_id'];
             }
             
             try {
-                const response = await fetch('../ajax/reading-history.php?action=clear', {
+                const response = await fetch('../api/reading-history.php?action=clear', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -864,7 +864,7 @@ $user_id = (int)$_SESSION['user_id'];
         // Check for new articles periodically
         setInterval(async () => {
             try {
-                const response = await fetch('../ajax/reading-history.php?action=check');
+                const response = await fetch('../api/reading-history.php?action=check');
                 const data = await response.json();
                 
                 if (data.success && data.new_count > 0) {

@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/../config/database.php';
+enforce_author_portal_access(false, false);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -521,6 +523,7 @@ session_start();
             }
         }
     </style>
+    <?php include_once __DIR__ . '/../includes/theme-motion.php'; ?>
 </head>
 <body>
     <!-- Header -->
@@ -545,9 +548,9 @@ session_start();
                     <i class="fas fa-sign-in-alt"></i>
                     <span>Author Login</span>
                 </a>
-                <a href="register.php" class="nav-link">
-                    <i class="fas fa-user-plus"></i>
-                    <span>Become Author</span>
+                <a href="contact.php" class="nav-link">
+                    <i class="fas fa-envelope"></i>
+                    <span>Contact</span>
                 </a>
             </nav>
         </div>
@@ -914,10 +917,10 @@ session_start();
                     <div style="background: var(--forest-lightest); padding: 25px; border-radius: 12px; margin-top: 20px;">
                         <h3 style="color: var(--forest-primary); margin-bottom: 15px;"><i class="fas fa-headset"></i> Support Channels</h3>
                         <ul style="list-style: none; margin-left: 0;">
-                            <li style="margin-bottom: 10px;"><strong>Email:</strong> legal@newshub.local</li>
-                            <li style="margin-bottom: 10px;"><strong>Phone:</strong> +1 (234) 567-8901</li>
-                            <li style="margin-bottom: 10px;"><strong>Address:</strong> 123 Forest Street, Green City, GC 12345</li>
-                            <li><strong>Business Hours:</strong> Monday-Friday, 9:00 AM - 5:00 PM (Local Time)</li>
+                            <li style="margin-bottom: 10px;"><strong>Email:</strong> legal@newshub.in</li>
+                            <li style="margin-bottom: 10px;"><strong>Phone:</strong> +91 22 4890 1202</li>
+                            <li style="margin-bottom: 10px;"><strong>Address:</strong> Express Media Towers, Bandra Kurla Complex (BKC), Mumbai, Maharashtra 400051, India</li>
+                            <li><strong>Business Hours:</strong> Monday-Saturday, 9:00 AM - 7:00 PM IST</li>
                         </ul>
                     </div>
                     
@@ -951,7 +954,7 @@ session_start();
                     <h3>Author Resources</h3>
                     <ul class="footer-links">
                         <li><a href="login.php"><i class="fas fa-sign-in-alt"></i> Author Login</a></li>
-                        <li><a href="register.php"><i class="fas fa-user-plus"></i> Become Author</a></li>
+                        <li><a href="privacy.php"><i class="fas fa-shield-alt"></i> Privacy Policy</a></li>
                         <li><a href="#"><i class="fas fa-book"></i> Writing Guidelines</a></li>
                         <li><a href="#"><i class="fas fa-question-circle"></i> FAQ</a></li>
                     </ul>

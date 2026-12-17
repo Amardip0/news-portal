@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_article_id']))
             $del_stmt = $conn->prepare("DELETE FROM news WHERE id = ? AND author_id = ?");
             $del_stmt->bind_param("ii", $del_id, $author_id);
             if ($del_stmt->execute() && $del_stmt->affected_rows > 0) {
+                sync_author_article_count($conn, $author_id);
                 $action_success = "Article deleted successfully.";
             } else {
                 $action_error = "Article could not be deleted.";
@@ -228,16 +229,19 @@ $categories = $catStmt->get_result();
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
-        <div class="articles-header">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <div>
-                    <h1 class="h2 mb-2">My Articles</h1>
-                    <p class="text-muted mb-0">Manage and track all your articles</p>
-                </div>
-                <a href="write-article.php" class="btn btn-lg" style="background: var(--gradient-bg); color: white;">
-                    <i class="fas fa-plus me-2"></i>New Article
-                </a>
+        <div class="nh-page-hero">
+            <div>
+                <span class="nh-hero-pill"><i class="fas fa-layer-group"></i> Content Library</span>
+                <h1>My Articles</h1>
+                <p>Search, filter, edit, and track the review status of every story you write.</p>
             </div>
+            <div class="nh-hero-actions">
+                <a href="dashboard.php" class="nh-hero-btn"><i class="fas fa-tachometer-alt"></i> Dashboard</a>
+                <a href="write-article.php" class="nh-hero-btn nh-hero-btn-solid"><i class="fas fa-plus"></i> New Article</a>
+            </div>
+        </div>
+
+        <div class="articles-header">
             
             <!-- Search and Filter -->
             <form method="GET" class="row g-3">
@@ -291,7 +295,7 @@ $categories = $catStmt->get_result();
                         <div class="d-flex align-items-start mb-2">
                             <div class="flex-grow-1">
                                 <h5 class="mb-1">
-                                    <a href="../view-news.php?id=<?php echo (int)$article['id']; ?>" 
+                                    <a href="../article.php?id=<?php echo (int)$article['id']; ?>" 
                                        class="text-decoration-none text-dark" target="_blank">
                                         <?php echo e($article['title']); ?>
                                     </a>
@@ -324,10 +328,6 @@ $categories = $catStmt->get_result();
                                 <a href="edit-article.php?id=<?php echo $article['id']; ?>" 
                                    class="btn btn-sm btn-outline-dark" title="Edit">
                                     <i class="fas fa-edit"></i>
-                                </a>
-                                <a href="analytics.php?article=<?php echo $article['id']; ?>" 
-                                   class="btn btn-sm btn-outline-info" title="Analytics">
-                                    <i class="fas fa-chart-line"></i>
                                 </a>
                                 <button class="btn btn-sm btn-outline-danger" 
                                         onclick="confirmDelete(<?php echo $article['id']; ?>)" title="Delete">

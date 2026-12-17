@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+enforce_author_portal_access(false, false);
 
 // Check if user is verified
 if (empty($_SESSION['reset_user_id'])) {
@@ -81,200 +82,139 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reset Password - NewsHub</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        :root {
-            --forest-green: #134E5E;
-            --forest-light: #71b280;
-            --forest-bg: #f0f7f1;
-            --gradient-bg: linear-gradient(135deg, #134E5E 0%, #71B280 100%);
-        }
-
-        body {
-            background: linear-gradient(135deg, #f0f7f1 0%, #e8f5e9 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            padding: 20px;
-        }
-
-        .card {
-            background: white;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(19, 78, 94, 0.15);
-            border: 2px solid #e8f5e9;
-            overflow: hidden;
-            animation: slideUp 0.6s ease-out;
-        }
-
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .card-header {
-            background: var(--gradient-bg);
-            color: white;
-            text-align: center;
-            padding: 40px 30px;
-        }
-
-        .header-icon {
-            width: 80px;
-            height: 80px;
-            background: rgba(255,255,255,0.15);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 20px;
-            font-size: 32px;
-        }
-
-        .card-header h3 {
-            font-size: 28px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .card-body {
-            padding: 40px 30px;
-        }
-
-        .password-strength {
-            height: 5px;
-            border-radius: 3px;
-            background: #e9ecef;
-            margin-top: 10px;
-            overflow: hidden;
-        }
-
-        .strength-bar {
-            height: 100%;
-            width: 0%;
-            transition: width 0.3s ease;
-        }
-
-        .btn-primary-custom {
-            background: var(--gradient-bg);
-            border: none;
-            border-radius: 12px;
-            padding: 15px;
-            font-weight: 700;
-            width: 100%;
-            margin-top: 10px;
-            color: white;
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary-custom:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 30px rgba(19, 78, 94, 0.4);
-        }
-
-        .alert {
-            border-radius: 12px;
-            margin-bottom: 25px;
-        }
-    </style>
+    <meta name="robots" content="noindex, nofollow">
+    <title>Reset Author Password — NewsHub India</title>
+    <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body>
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-6 col-lg-5">
-                <div class="card">
-                    <div class="card-header">
-                        <div class="header-icon">
-                            <i class="fas fa-lock"></i>
-                        </div>
-                        <h3>Reset Password</h3>
-                        <p>Hello, <?= htmlspecialchars($user_name) ?></p>
+<body class="nh-auth-body">
+    <div class="nh-auth-shell">
+        <aside class="nh-auth-aside">
+            <a href="../index.php" class="nh-auth-brand">
+                <span class="nh-auth-logo"><i class="fas fa-pen-nib"></i></span>
+                <span>
+                    <span class="nh-auth-brand-name">NewsHub</span>
+                    <span class="nh-auth-brand-sub">Editorial Recovery</span>
+                </span>
+            </a>
+
+            <div class="nh-auth-aside-copy">
+                <span class="nh-auth-pill"><i class="fas fa-lock"></i> Step 3 of 3</span>
+                <h1>Set a Strong Studio Password.</h1>
+                <p>Welcome back, <strong><?= e($user_name) ?></strong>. Choose a secure contributor password containing uppercase, lowercase, a digit, and a symbol.</p>
+
+                <ul class="nh-auth-points">
+                    <li><i class="fas fa-check"></i> At least 8 characters</li>
+                    <li><i class="fas fa-font"></i> Uppercase &amp; lowercase letters</li>
+                    <li><i class="fas fa-asterisk"></i> Digit &amp; special character</li>
+                </ul>
+            </div>
+
+            <div class="nh-auth-aside-foot">
+                &copy; <?= date('Y') ?> NewsHub India &bull; Verified Contributors
+            </div>
+        </aside>
+
+        <main class="nh-auth-panel">
+            <div class="nh-step-bar" aria-label="Recovery progress">
+                <div class="nh-step-dot active"></div>
+                <div class="nh-step-dot active"></div>
+                <div class="nh-step-dot active"></div>
+            </div>
+
+            <div class="nh-auth-heading">
+                <h2>Create New Password</h2>
+                <p>Resetting credentials for <strong><?= e($user_name) ?></strong></p>
+            </div>
+
+            <?php if ($message): ?>
+                <div class="nh-alert nh-alert-danger" role="alert">
+                    <i class="fas fa-exclamation-circle" style="margin-top:2px;"></i>
+                    <div><?= e($message) ?></div>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" id="authorResetForm" novalidate>
+                <?= csrf_field() ?>
+
+                <div class="nh-field">
+                    <label for="password">New Password</label>
+                    <div class="nh-input-wrap">
+                        <i class="fas fa-lock nh-input-icon"></i>
+                        <input type="password" class="nh-input" id="password" name="password"
+                               placeholder="Minimum 8 characters" required autocomplete="new-password" autofocus>
+                        <button type="button" class="nh-eye-btn" data-target="password" aria-label="Show password">
+                            <i class="far fa-eye"></i>
+                        </button>
                     </div>
-                    <div class="card-body">
-                        <?php if ($message): ?>
-                            <div class="alert <?= e($alert_class) ?> alert-dismissible fade show" role="alert">
-                                <?= e($message) ?>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                            </div>
-                        <?php endif; ?>
-
-                        <form method="POST">
-                            <?= csrf_field() ?>
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">New Password</label>
-                                <input type="password" name="password" id="password" class="form-control" required>
-                                <div class="password-strength">
-                                    <div class="strength-bar" id="strengthBar"></div>
-                                </div>
-                                <small class="text-muted">Min 8 chars, with uppercase, lowercase, number & special character</small>
-                            </div>
-
-                            <div class="mb-4">
-                                <label class="form-label fw-bold">Confirm Password</label>
-                                <input type="password" name="confirm_password" id="confirmPassword" class="form-control" required>
-                                <div id="passwordMatch" class="small mt-1"></div>
-                            </div>
-
-                            <button type="submit" class="btn-primary-custom">
-                                <i class="fas fa-save"></i> Reset Password
-                            </button>
-                        </form>
+                    <div class="nh-strength-bar"><div class="nh-strength-fill" id="strengthFill"></div></div>
+                    <div class="nh-req-grid">
+                        <div class="nh-req-item" id="req-len"><i class="fas fa-circle" style="font-size:6px;"></i> 8+ chars &amp; lowercase</div>
+                        <div class="nh-req-item" id="req-up"><i class="fas fa-circle" style="font-size:6px;"></i> 1 uppercase (A-Z)</div>
+                        <div class="nh-req-item" id="req-num"><i class="fas fa-circle" style="font-size:6px;"></i> 1 number (0-9)</div>
+                        <div class="nh-req-item" id="req-sym"><i class="fas fa-circle" style="font-size:6px;"></i> 1 symbol (!@#$)</div>
                     </div>
                 </div>
+
+                <div class="nh-field">
+                    <label for="confirm_password">Confirm Password</label>
+                    <div class="nh-input-wrap">
+                        <i class="fas fa-lock nh-input-icon"></i>
+                        <input type="password" class="nh-input" id="confirm_password" name="confirm_password"
+                               placeholder="Re-enter your new password" required autocomplete="new-password">
+                        <button type="button" class="nh-eye-btn" data-target="confirm_password" aria-label="Show confirm password">
+                            <i class="far fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="nh-btn-primary" id="submitBtn">
+                    <i class="fas fa-check-double"></i>
+                    <span>Update Studio Password</span>
+                </button>
+            </form>
+
+            <div class="nh-auth-links">
+                <a href="login.php"><i class="fas fa-arrow-left"></i> Author Sign In</a>
             </div>
-        </div>
+        </main>
     </div>
 
     <script>
-        const password = document.getElementById('password');
-        const confirmPassword = document.getElementById('confirmPassword');
-        const strengthBar = document.getElementById('strengthBar');
-        const passwordMatch = document.getElementById('passwordMatch');
-
-        function checkStrength(pass) {
-            let score = 0;
-            if (pass.length >= 8) score++;
-            if (/[a-z]/.test(pass)) score++;
-            if (/[A-Z]/.test(pass)) score++;
-            if (/[0-9]/.test(pass)) score++;
-            if (/[^A-Za-z0-9]/.test(pass)) score++;
-            
-            const percentages = ['20%', '40%', '60%', '80%', '100%'];
-            const colors = ['#dc3545', '#fd7e14', '#ffc107', '#20c997', '#198754'];
-            
-            strengthBar.style.width = percentages[score - 1] || '0%';
-            strengthBar.style.background = colors[score - 1] || '#e9ecef';
-            
-            return score;
-        }
-
-        function checkMatch() {
-            if (confirmPassword.value.length === 0) {
-                passwordMatch.innerHTML = '';
-                return;
-            }
-            
-            if (password.value === confirmPassword.value) {
-                passwordMatch.innerHTML = '<span class="text-success"><i class="fas fa-check-circle"></i> Passwords match</span>';
-                confirmPassword.classList.remove('is-invalid');
-                confirmPassword.classList.add('is-valid');
-            } else {
-                passwordMatch.innerHTML = '<span class="text-danger"><i class="fas fa-times-circle"></i> Passwords do not match</span>';
-                confirmPassword.classList.add('is-invalid');
-                confirmPassword.classList.remove('is-valid');
-            }
-        }
-
-        password.addEventListener('input', function() {
-            checkStrength(this.value);
-            checkMatch();
+        document.querySelectorAll('.nh-eye-btn').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const input = document.getElementById(this.dataset.target);
+                const icon = this.querySelector('i');
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                icon.classList.toggle('fa-eye', !show);
+                icon.classList.toggle('fa-eye-slash', show);
+            });
         });
-        
-        confirmPassword.addEventListener('input', checkMatch);
+
+        const pw = document.getElementById('password');
+        const fill = document.getElementById('strengthFill');
+        pw.addEventListener('input', function () {
+            const v = this.value;
+            const checks = {
+                'req-len': v.length >= 8 && /[a-z]/.test(v),
+                'req-up': /[A-Z]/.test(v),
+                'req-num': /[0-9]/.test(v),
+                'req-sym': /[^A-Za-z0-9]/.test(v)
+            };
+            let score = 0;
+            Object.entries(checks).forEach(([id, ok]) => {
+                document.getElementById(id).classList.toggle('met', ok);
+                if (ok) score++;
+            });
+            fill.style.width = (score * 25) + '%';
+            fill.style.backgroundColor = score <= 1 ? '#dc2626' : (score <= 3 ? '#d97706' : '#16a34a');
+        });
+
+        document.getElementById('authorResetForm').addEventListener('submit', function () {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Saving password...</span>';
+        });
     </script>
 </body>
 </html>

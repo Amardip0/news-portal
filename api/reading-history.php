@@ -169,7 +169,7 @@ $history_result = $history_query->get_result();
 
 $history = [];
 while ($row = $history_result->fetch_assoc()) {
-    $row['image'] = resolve_media_url($row['image'] ?? '', 'uploads/news/1.jpg');
+    $row['image'] = resolve_media_url($row['image'] ?? '', 'assets/images/news-fallback.svg');
     $summarySource = !empty($row['summary']) ? $row['summary'] : $row['content'];
     $clean_summary = trim(strip_tags((string)$summarySource));
     if (strlen($clean_summary) > 150) {

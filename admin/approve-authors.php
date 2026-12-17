@@ -27,6 +27,11 @@ if (($_GET['ajax'] ?? '') === 'author_details') {
     json_response($author);
 }
 
+// Author statistics for summary cards
+$total_authors = (int)($conn->query("SELECT COUNT(*) AS cnt FROM authors")->fetch_assoc()['cnt'] ?? 0);
+$pending_authors = (int)($conn->query("SELECT COUNT(*) AS cnt FROM authors WHERE author_status = 'pending'")->fetch_assoc()['cnt'] ?? 0);
+$approved_authors = (int)($conn->query("SELECT COUNT(*) AS cnt FROM authors WHERE author_status IN ('approved', 'active')")->fetch_assoc()['cnt'] ?? 0);
+
 // Get pending authors directly from authors table
 $query = "SELECT * FROM authors WHERE author_status = 'pending' ORDER BY created_at DESC";
 $result = $conn->query($query);

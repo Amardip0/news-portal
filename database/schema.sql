@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS `authors` (
   `linkedin` varchar(255) DEFAULT NULL,
   `twitter` varchar(255) DEFAULT NULL,
   `profile_picture` varchar(255) DEFAULT 'author_default.jpg',
-  `author_status` enum('pending','approved','active','rejected','inactive') NOT NULL DEFAULT 'pending',
+  `author_status` enum('pending','approved','rejected','suspended') NOT NULL DEFAULT 'pending',
   `approved_at` datetime DEFAULT NULL,
   `approved_by` int DEFAULT NULL,
   `rejection_reason` text DEFAULT NULL,
@@ -158,7 +158,8 @@ INSERT IGNORE INTO `categories` (`name`, `slug`, `description`) VALUES
 ('Sports', 'sports', 'Cricket, football, athletics, and more'),
 ('Entertainment', 'entertainment', 'Cinema, music, and culture'),
 ('Science', 'science', 'Space, research, and discoveries'),
-('Environment', 'environment', 'Climate, nature, and sustainability');
+('Environment', 'environment', 'Climate, nature, and sustainability'),
+('Politics', 'politics', 'Governance, elections, and public policy');
 
 -- --------------------------------------------------------
 -- Table: news
@@ -368,6 +369,36 @@ CREATE TABLE IF NOT EXISTS `activity` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_activity_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Table: login_attempts
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `login_attempts` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `portal` enum('user','author','admin') NOT NULL DEFAULT 'user',
+  `identifier` varchar(191) NOT NULL,
+  `ip_address` varchar(45) NOT NULL,
+  `attempted_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_portal_ip_time` (`portal`, `ip_address`, `attempted_at`),
+  KEY `idx_portal_ident_time` (`portal`, `identifier`, `attempted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Table: author_sessions
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `author_sessions` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `author_id` int NOT NULL,
+  `session_id` varchar(128) NOT NULL,
+  `ip_address` varchar(45) NOT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
+  `last_active` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_author_session` (`author_id`, `session_id`),
+  KEY `idx_author_active` (`author_id`, `last_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 COMMIT;

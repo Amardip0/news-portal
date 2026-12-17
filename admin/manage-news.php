@@ -1,9 +1,10 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, 'login.php');
-$categories = ['Home', 'World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports'];
+$categories = get_news_categories($conn);
 $admin_id = (int)$adminRow['id'];
 
 $error = '';
@@ -50,6 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bind_params = array_merge([$status, $approved_by, $approved_at], $selected_ids);
         $stmt->bind_param("sis" . $types, ...$bind_params);
         if ($stmt->execute()) {
+            $aRes = $conn->query("SELECT DISTINCT author_id FROM news WHERE id IN (" . implode(',', $selected_ids) . ") AND author_id IS NOT NULL");
+            while ($aRes && ($ar = $aRes->fetch_assoc())) {
+                sync_author_article_count($conn, (int)$ar['author_id']);
+            }
+            foreach ($selected_ids as $approvedNewsId) {
+                nh_notify_users_for_published_news($conn, $approvedNewsId);
+            }
             $_SESSION['message'] = count($selected_ids) . " article(s) approved successfully.";
         } else {
             $_SESSION['error'] = "Error approving articles.";
@@ -64,11 +72,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header("Location: manage-news.php");
             exit;
         }
+        $affectedAuthors = [];
+        $aRes = $conn->query("SELECT DISTINCT author_id FROM news WHERE id IN (" . implode(',', $selected_ids) . ") AND author_id IS NOT NULL");
+        while ($aRes && ($ar = $aRes->fetch_assoc())) {
+            $affectedAuthors[] = (int)$ar['author_id'];
+        }
         $placeholders = implode(',', array_fill(0, count($selected_ids), '?'));
         $types = str_repeat('i', count($selected_ids));
         $stmt = $conn->prepare("DELETE FROM news WHERE id IN ($placeholders)");
         $stmt->bind_param($types, ...$selected_ids);
         if ($stmt->execute()) {
+            foreach ($affectedAuthors as $aid) {
+                sync_author_article_count($conn, $aid);
+            }
             $_SESSION['message'] = count($selected_ids) . " article(s) deleted successfully.";
         } else {
             $_SESSION['error'] = "Error deleting articles.";
@@ -120,6 +136,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($stmt->execute()) {
+                if (!$edit) {
+                    nh_notify_users_for_published_news($conn, $stmt->insert_id);
+                }
                 $_SESSION['message'] = $edit ? "Article updated successfully!" : "Article published successfully! (Auto-Approved)";
                 $stmt->close();
                 header("Location: manage-news.php");
@@ -156,6 +175,13 @@ if (isset($_GET['action']) && isset($_GET['news_id'])) {
             $stmt->bind_param("si", $status, $news_id);
         }
         if ($stmt->execute()) {
+            $ownRes = $conn->query("SELECT author_id FROM news WHERE id = $news_id LIMIT 1");
+            if ($ownRes && ($ownRow = $ownRes->fetch_assoc()) && !empty($ownRow['author_id'])) {
+                sync_author_article_count($conn, (int)$ownRow['author_id']);
+            }
+            if ($status === 'published') {
+                nh_notify_users_for_published_news($conn, $news_id);
+            }
             $_SESSION['message'] = "Article status updated to {$status}!";
         }
         $stmt->close();
@@ -170,9 +196,16 @@ if (isset($_GET['delete_id'])) {
         $_SESSION['error'] = "Security check failed. Please refresh and try again.";
     } else {
         $id = intval($_GET['delete_id']);
+        $ownAuthor = 0;
+        if ($ownRes = $conn->query("SELECT author_id FROM news WHERE id = $id LIMIT 1")) {
+            $ownAuthor = (int)($ownRes->fetch_assoc()['author_id'] ?? 0);
+        }
         $stmt = $conn->prepare("DELETE FROM news WHERE id=?");
         $stmt->bind_param("i", $id);
         if ($stmt->execute()) {
+            if ($ownAuthor > 0) {
+                sync_author_article_count($conn, $ownAuthor);
+            }
             $_SESSION['message'] = "Article deleted successfully.";
         } else {
             $_SESSION['error'] = "Error deleting article: " . $stmt->error;

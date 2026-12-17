@@ -46,6 +46,7 @@ $authorAvatar = function_exists('resolve_media_url')
 $fallbackAuthorAvatar = function_exists('app_url')
     ? app_url('uploads/authors/author_default.jpg')
     : '../uploads/authors/author_default.jpg';
+include_once __DIR__ . '/theme-motion.php';
 ?>
 <!-- Mobile Menu Trigger -->
 <button type="button" class="nh-author-mobile-btn" id="nhAuthorToggle" aria-label="Toggle Author Menu">
@@ -101,10 +102,6 @@ $fallbackAuthorAvatar = function_exists('app_url')
             <span class="nh-author-label">My Articles</span>
             <span class="nh-author-count"><?= $sidebar_total_articles ?></span>
         </a>
-        <a href="analytics.php" class="nh-author-link <?= $authorPage === 'analytics.php' ? 'active' : '' ?>">
-            <span class="nh-author-icon"><i class="fas fa-chart-line"></i></span>
-            <span class="nh-author-label">Analytics</span>
-        </a>
 
         <div class="nh-author-group">Account</div>
         <a href="profile.php" class="nh-author-link <?= $authorPage === 'profile.php' ? 'active' : '' ?>">
@@ -158,22 +155,49 @@ $fallbackAuthorAvatar = function_exists('app_url')
     </div>
 </div>
 
-<form id="logoutForm" action="logout.php" method="POST" style="display: none;">
+<form id="logoutForm" action="<?= e(app_url('author/logout.php')) ?>" method="POST" style="display: none;">
+    <?= function_exists('csrf_field') ? csrf_field() : '' ?>
     <input type="hidden" name="logout" value="1">
 </form>
 
 <style>
     :root {
-        --nh-author-w: 280px;
+        --nh-author-w: 270px;
+    }
+
+    html {
+        font-size: 16px;
     }
 
     body {
         background-color: #F0F7F1 !important;
+        overflow-x: hidden;
     }
 
     .main-content {
         margin-left: var(--nh-author-w) !important;
-        transition: margin-left 0.3s ease;
+        width: calc(100% - var(--nh-author-w)) !important;
+        max-width: none !important;
+        padding: 26px 28px !important;
+        box-sizing: border-box !important;
+        min-height: 100vh;
+        transition: margin-left 0.3s ease, width 0.3s ease;
+    }
+
+    /* Executive UI polish across Author Studio cards & inputs */
+    .main-content .settings-card,
+    .main-content .stat-card,
+    .main-content .card,
+    .main-content .header {
+        border: 1px solid #d8ebd9;
+        box-shadow: 0 6px 20px rgba(19, 78, 94, 0.06);
+        border-radius: 14px;
+    }
+
+    .main-content .form-control:focus,
+    .main-content .form-select:focus {
+        border-color: #71B280;
+        box-shadow: 0 0 0 3px rgba(113, 178, 128, 0.18);
     }
 
     .nh-author-sidebar {
@@ -571,10 +595,11 @@ $fallbackAuthorAvatar = function_exists('app_url')
         border: none;
     }
 
-    @media (max-width: 992px) {
+    @media (max-width: 1024px) {
         .main-content {
             margin-left: 0 !important;
-            padding-top: 72px !important;
+            width: 100% !important;
+            padding: 72px 16px 24px !important;
         }
         .nh-author-sidebar {
             transform: translateX(-100%);
@@ -638,4 +663,45 @@ $fallbackAuthorAvatar = function_exists('app_url')
         const form = document.getElementById('logoutForm');
         if (form) form.submit();
     }
+
+    // Real-time async author stats & notification polling
+    (function() {
+        let lastUnread = null;
+        async function syncAuthorLive() {
+            if (document.hidden) return;
+            try {
+                const res = await fetch('../api/author-live.php', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data || !data.success) return;
+
+                const totalEl = document.querySelector('#authorSidebar .nh-author-stats-grid .nh-stat-val');
+                if (totalEl && typeof data.total_articles === 'number') {
+                    totalEl.textContent = data.total_articles;
+                }
+                const unread = Number(data.unread_notifications || 0);
+                if (lastUnread !== null && unread > lastUnread && data.notifications && data.notifications.length) {
+                    const latest = data.notifications[0];
+                    const toast = document.createElement('div');
+                    toast.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;background:#134E5E;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.2);max-width:320px;font-size:13px;';
+                    const strong = document.createElement('div');
+                    strong.style.fontWeight = '700';
+                    strong.textContent = latest.title || 'Editorial Update';
+                    const body = document.createElement('div');
+                    body.style.opacity = '0.9';
+                    body.textContent = latest.message || '';
+                    toast.appendChild(strong);
+                    toast.appendChild(body);
+                    document.body.appendChild(toast);
+                    setTimeout(() => toast.remove(), 5000);
+                }
+                lastUnread = unread;
+            } catch (e) {}
+        }
+        syncAuthorLive();
+        setInterval(function () {
+            if (!document.hidden) syncAuthorLive();
+        }, 8000);
+    })();
 </script>
+<?php include_once __DIR__ . '/staff-shortcut.php'; ?>

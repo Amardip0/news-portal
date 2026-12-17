@@ -821,20 +821,12 @@ if(!empty($user['last_login'])) {
                 <div class="stat-number"><?= $bookmarks_count ?></div>
                 <div class="stat-label">Bookmarks</div>
             </div>
-            <!--
-            <div class="stat-card">
-                <div class="stat-icon">
-                    <i class="fas fa-heart"></i>
-                </div>
-                <div class="stat-number"><?= $likes_count ?></div>
-                <div class="stat-label">Likes Given</div>
-            </div>
-                    -->
+
             <div class="stat-card">
                 <div class="stat-icon">
                     <i class="fas fa-eye"></i>
                 </div>
-                <div class="stat-number"><?= $user['profile_views'] ?></div>
+                <div class="stat-number"><?= (int)($user['profile_views'] ?? 0) ?></div>
                 <div class="stat-label">Profile Views</div>
             </div>
         </div>
@@ -1003,7 +995,7 @@ if(!empty($user['last_login'])) {
     </td>
     
     <td>
-        <a href="view-news.php?id=<?= $bookmark['news_id'] ?? 0 ?>" 
+        <a href="news-details.php?id=<?= $bookmark['news_id'] ?? 0 ?>" 
            target="_blank" 
            class="btn btn-sm" 
            style="background: var(--forest-light); color: white; padding: 4px 8px;">

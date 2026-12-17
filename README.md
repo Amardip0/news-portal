@@ -1,34 +1,37 @@
 # NewsHub (NewsNest Hub)
 
-A PHP + MySQL news portal with reader accounts, premium subscriptions, an author publishing portal, and an admin management panel.
+A PHP + MySQL news portal with reader accounts, an author publishing portal, and an admin management panel.
 
 ## Folder Structure
 
 ```text
 /
-├── config/             # Central database connection, helper functions, CSRF/upload helpers, PHPMailer config
-├── includes/           # Shared UI partials (navbar, footer, admin header, author sidebar)
-├── ajax/               # Consolidated AJAX APIs (`notifications.php`, `reading-history.php`, `login-history.php`)
-├── admin/              # Admin dashboard, analytics, news/author/user/comment/bookmark management
-├── author/             # Author portal (`login.php`, `register.php`, `dashboard.php`, articles, analytics, settings)
-├── user/               # User account portal (`login.php`, `register.php`, `profile.php`, bookmarks, history, notifications)
-├── database/           # Unified SQL schema (`schema.sql`) and superadmin-gated schema/ERD/preview tools
-├── uploads/            # Media uploads (`news/`, `profiles/`, `authors/`, `.htaccess` execution block)
-├── logs/               # Access-blocked application/dev mail logs
+├── config/             # Central database connection, security guard (`security.php`), helpers, PHPMailer config
+├── includes/           # Shared UI partials (`header.php`, `footer.php`, `admin-sidebar.php`, `author-sidebar.php`, `user-sidebar.php`)
+├── api/                # Real-time async JSON endpoints (`admin-live.php`, `author-live.php`, `notifications.php`, `reading-history.php`, `login-history.php`)
+├── admin/              # Protected Admin portal (`login.php?portal=<ADMIN_PORTAL_KEY>`, `manage-authors.php`, etc.)
+├── author/             # Admin-provisioned Author studio (`login.php`, `dashboard.php`, articles, analytics, settings)
+├── user/               # Reader account portal (`login.php`, `register.php`, `profile.php`, bookmarks, history, notifications)
+├── database/           # Clean SQL dump (`news.sql`), DDL (`schema.sql`), and superadmin DB viewers
+├── uploads/            # Media uploads (`news/`, `articles/`, `profiles/`, `authors/`) with `.htaccess` PHP execution blocked
+├── logs/               # Access-blocked security and dev mail logs
 ├── docs/               # Documents
 ├── vendor/             # Composer dependencies (PHPMailer)
-└── *.php               # Public pages (`index.php`, `guest-index.php`, `view-news.php`, `trending.php`, `premium*.php`)
+└── *.php               # Public pages (`index.php`, `guest-feed.php`, `article.php`, `reading-limit.php`, `trending.php`, etc.)
 ```
 
-## Setup
+## Setup & Security Notes
 
-1. **Database**: Import `database/schema.sql` into MySQL/MariaDB (default database name: `newsnest_hub`).
+1. **Database**: Import `database/news.sql` (clean dump with data) or `database/schema.sql` (clean structure + defaults) into MySQL/MariaDB (default database name: `newsnest_hub`).
 2. **Environment Variables** (optional — defaults work for local WAMP `root` with empty password):
    - `DB_HOST` (default: `localhost`)
    - `DB_USER` (default: `root`)
    - `DB_PASS` (default: empty)
    - `DB_NAME` (default: `newsnest_hub`)
-3. **Email (SMTP for OTP / Password Reset)**:
-   - Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME`.
-   - If `SMTP_USER` / `SMTP_PASS` are unset in local development, outgoing emails are safely written to `logs/mail_dev.log` instead of failing or exposing hardcoded credentials.
+   - `ADMIN_PORTAL_KEY` (default in `config/security.php`: `nh-adm-2026` — required as `?portal=<key>` to unlock `/admin/login.php`)
+   - `AUTHOR_PORTAL_KEY` (default in `config/security.php`: `nh-auth-2026` — required as `?portal=<key>` to unlock `/author/login.php`)
+   - `ADMIN_ALLOWED_IPS` (optional comma-separated IP allowlist for Admin console)
+3. **Email (SMTP for OTP / Contact / Onboarding)**:
+   - Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` via environment variables **or** directly in `config/mail_credentials.php` (protected by `config/.htaccess`).
+   - If `smtp_user` / `smtp_pass` are blank in local development, outgoing emails are safely written to `logs/mail_dev.log` instead of failing or exposing hardcoded credentials.
 4. **Dependencies**: Run `composer install` if `vendor/` is missing.

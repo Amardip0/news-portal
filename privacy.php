@@ -371,28 +371,7 @@ $current_page = "privacy";
     </style>
 </head>
 <body>
-    <!-- Header -->
-    <header class="header">
-        <div class="header-container">
-            <a href="index.php" class="logo">
-                <i class="fas fa-newspaper"></i>
-                <span>NewsPortal</span>
-            </a>
-            
-            <button class="mobile-menu-btn" id="mobileMenuBtn">
-                <i class="fas fa-bars"></i>
-            </button>
-            
-            <ul class="nav-menu" id="navMenu">
-                <li><a href="index.php"><i class="fas fa-home"></i> Home</a></li>
-                <li><a href="trending.php"><i class="fas fa-fire"></i> Trending</a></li>
-                <li><a href="index.php"><i class="fas fa-th-large"></i> Categories</a></li>
-                <li><a href="about.php"><i class="fas fa-info-circle"></i> About</a></li>
-                <li><a href="contact.php"><i class="fas fa-envelope"></i> Contact</a></li>
-                <li><a href="privacy.php" class="active"><i class="fas fa-shield-alt"></i> Privacy</a></li>
-            </ul>
-        </div>
-    </header>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <!-- Main Content -->
     <main class="privacy-container">
@@ -474,70 +453,22 @@ $current_page = "privacy";
                 <h2><i class="fas fa-envelope"></i> Contact Us</h2>
                 <p>If you have any questions about this Privacy Policy, please contact us:</p>
                 <ul>
-                    <li><strong>Email:</strong> privacy@newsportal.com</li>
-                    <li><strong>Phone:</strong> +1 (555) 123-4567</li>
-                    <li><strong>Address:</strong> 123 News Street, Media City, MC 12345</li>
+                    <li><strong>Email:</strong> privacy@newshub.in</li>
+                    <li><strong>Phone:</strong> +91 22 4890 1200</li>
+                    <li><strong>Address:</strong> Express Media Towers, Bandra Kurla Complex (BKC), Mumbai, Maharashtra 400051, India</li>
                 </ul>
             </section>
         </div>
     </main>
 
-    <!-- Footer 
-    <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-content">
-                <div class="footer-section">
-                    <h3>NewsPortal</h3>
-                    <p>Your trusted source for the latest news, updates, and insights from around the world. Delivering accurate and timely journalism.</p>
-                    <div class="social-icons">
-                        <a href="#"><i class="fab fa-facebook-f"></i></a>
-                        <a href="#"><i class="fab fa-twitter"></i></a>
-                        <a href="#"><i class="fab fa-instagram"></i></a>
-                        <a href="#"><i class="fab fa-linkedin-in"></i></a>
-                    </div>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Quick Links</h3>
-                    <a href="index.php">Home</a>
-                    <a href="trending.php">Trending News</a>
-                    <a href="index.php">Categories</a>
-                    <a href="about.php">About Us</a>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Legal</h3>
-                    <a href="privacy.php">Privacy Policy</a>
-                    <a href="terms.php">Terms of Service</a>
-                    <a href="cookies.php">Cookie Policy</a>
-                    <a href="gdpr.php">GDPR Compliance</a>
-                </div>
-                
-                <div class="footer-section">
-                    <h3>Contact Info</h3>
-                    <p><i class="fas fa-map-marker-alt"></i> 123 News Street, Media City</p>
-                    <p><i class="fas fa-phone"></i> +1 (555) 123-4567</p>
-                    <p><i class="fas fa-envelope"></i> contact@newsportal.com</p>
-                </div>
-            </div>
-            
-            <div class="footer-bottom">
-                <p>&copy; <?php echo date('Y'); ?> NewsPortal. All rights reserved. | Designed with <i class="fas fa-heart" style="color: #71B280;"></i></p>
-            </div>
-        </div>
-    </footer>
--->
+    <?php include __DIR__ . '/includes/footer.php'; ?>
+
     <!-- Back to Top Button -->
     <button class="back-to-top" id="backToTop">
         <i class="fas fa-chevron-up"></i>
     </button>
 
     <script>
-        // Mobile Menu Toggle
-        document.getElementById('mobileMenuBtn').addEventListener('click', function() {
-            document.getElementById('navMenu').classList.toggle('active');
-        });
-        
         // Back to Top Button
         const backToTopButton = document.getElementById('backToTop');
         
@@ -551,26 +482,6 @@ $current_page = "privacy";
         
         backToTopButton.addEventListener('click', function() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-        
-        // Close mobile menu when clicking on a link
-        document.querySelectorAll('.nav-menu a').forEach(link => {
-            link.addEventListener('click', function() {
-                document.getElementById('navMenu').classList.remove('active');
-            });
-        });
-        
-        // Highlight current page in navigation
-        document.addEventListener('DOMContentLoaded', function() {
-            const currentPage = '<?php echo $current_page; ?>';
-            const navLinks = document.querySelectorAll('.nav-menu a');
-            
-            navLinks.forEach(link => {
-                const linkHref = link.getAttribute('href');
-                if (linkHref.includes(currentPage)) {
-                    link.classList.add('active');
-                }
-            });
         });
     </script>
 </body>

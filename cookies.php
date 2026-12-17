@@ -344,25 +344,11 @@ require_once __DIR__ . '/config/database.php';
         }
 
 
-        /* Footer width control */
-        footer {
-            max-width: 1150px !important;
-            /* Adjust width as needed */
-            margin: 40px auto 0 auto !important;
-            border-radius: 20px !important;
-        }
-
-        /* Or if footer has a specific class */
-        .footer-class {
-            max-width: 1200px;
-            margin-left: auto;
-            margin-right: auto;
-            width: 100%;
-        }
     </style>
 </head>
 
 <body>
+    <?php include __DIR__ . '/includes/header.php'; ?>
 
     <!-- Main Content -->
     <div class="content-wrapper">
@@ -499,9 +485,9 @@ require_once __DIR__ . '/config/database.php';
                         Contact Us
                     </h2>
                     <p class="section-text">If you have any questions about our Cookie Policy, please contact us at:</p>
-                    <a href="mailto:cookies@forestnewshub.com" class="contact-email">
+                    <a href="mailto:privacy@newshub.in" class="contact-email">
                         <i class="fas fa-envelope"></i>
-                        cookies@forestnewshub.com
+                        privacy@newshub.in
                     </a>
                 </div>
             </div>

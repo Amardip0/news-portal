@@ -35,8 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_author'])) {
         $phone = trim($_POST['phone'] ?? '');
         $bio = trim($_POST['bio'] ?? '');
         $expertise = trim($_POST['expertise'] ?? 'General');
-        $allowed_statuses = ['active', 'approved', 'inactive', 'pending', 'rejected'];
-        $status = in_array($_POST['status'] ?? '', $allowed_statuses, true) ? $_POST['status'] : 'approved';
+        $allowed_statuses = ['approved', 'pending', 'rejected', 'suspended'];
+        $raw_status = strtolower(trim($_POST['status'] ?? 'approved'));
+        if ($raw_status === 'active') $raw_status = 'approved';
+        if ($raw_status === 'inactive') $raw_status = 'suspended';
+        $status = in_array($raw_status, $allowed_statuses, true) ? $raw_status : 'approved';
 
         if (empty($name) || empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = "Valid name and email are required!";
@@ -47,18 +50,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_author'])) {
             if ($check_stmt->get_result()->num_rows > 0) {
                 $error = "Author with this email already exists!";
             } else {
-                $temp_password = bin2hex(random_bytes(4));
-                $hashed_password = password_hash($temp_password, PASSWORD_DEFAULT);
-
-                $stmt = $conn->prepare("INSERT INTO authors (name, email, phone, author_bio, expertise, password, author_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
-                $stmt->bind_param("sssssss", $name, $email, $phone, $bio, $expertise, $hashed_password, $status);
-
-                if ($stmt->execute()) {
-                    $message = "Author added successfully! Temporary password: " . $temp_password;
+                $custom_pass = trim((string)($_POST['initial_password'] ?? ''));
+                if ($custom_pass !== '' && strlen($custom_pass) < 6) {
+                    $error = "Password must be at least 6 characters (or leave blank to auto-generate).";
                 } else {
-                    $error = "Error adding author: " . $conn->error;
+                    $temp_password = $custom_pass !== '' ? $custom_pass : bin2hex(random_bytes(5));
+                    $hashed_password = password_hash($temp_password, PASSWORD_DEFAULT);
+                    $approvedBy = ($status === 'approved') ? (int)$adminRow['id'] : 0;
+
+                    $stmt = $conn->prepare("INSERT INTO authors (name, email, phone, author_bio, expertise, password, author_status, approved_by, approved_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), " . ($status === 'approved' ? "NOW()" : "NULL") . ", NOW())");
+                    $stmt->bind_param("sssssssi", $name, $email, $phone, $bio, $expertise, $hashed_password, $status, $approvedBy);
+
+                    if ($stmt->execute()) {
+                        $newAuthorId = (int)$stmt->insert_id;
+                        $message = "Author added successfully! " . ($custom_pass !== '' ? "Credentials set for {$email}." : "Temporary password: {$temp_password}");
+                        if (table_exists($conn, 'admin_logs')) {
+                            $logStmt = $conn->prepare("INSERT INTO admin_logs (admin_id, action, details) VALUES (?, 'Add Author', ?)");
+                            if ($logStmt) {
+                                $details = "Added author #{$newAuthorId} ({$email}) with status {$status}";
+                                $logStmt->bind_param("is", $adminRow['id'], $details);
+                                $logStmt->execute();
+                                $logStmt->close();
+                            }
+                        }
+                        if (file_exists(__DIR__ . '/../config/mail.php')) {
+                            require_once __DIR__ . '/../config/mail.php';
+                            if (function_exists('send_app_email')) {
+                                $safePassNote = ($custom_pass !== '') ? 'Set by administrator' : $temp_password;
+                                send_app_email(
+                                    $email,
+                                    $name,
+                                    'Your NewsHub Author Studio Account',
+                                    '<p>Hello ' . e($name) . ',</p><p>An administrator has created your NewsHub Author Studio account.</p>'
+                                    . '<p><strong>Email:</strong> ' . e($email) . '<br><strong>Temporary Password:</strong> ' . e($safePassNote) . '</p>'
+                                    . '<p>Please sign in via Author Login and update your password in settings.</p>'
+                                );
+                            }
+                        }
+                    } else {
+                        $error = "Error adding author: " . $conn->error;
+                    }
+                    $stmt->close();
                 }
-                $stmt->close();
             }
             $check_stmt->close();
         }
@@ -76,8 +109,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_author'])) {
         $phone = trim($_POST['phone'] ?? '');
         $bio = trim($_POST['bio'] ?? '');
         $expertise = trim($_POST['expertise'] ?? 'General');
-        $allowed_statuses = ['active', 'approved', 'inactive', 'pending', 'rejected'];
-        $status = in_array($_POST['status'] ?? '', $allowed_statuses, true) ? $_POST['status'] : 'approved';
+        $allowed_statuses = ['approved', 'pending', 'rejected', 'suspended'];
+        $raw_status = strtolower(trim($_POST['status'] ?? 'approved'));
+        if ($raw_status === 'active') $raw_status = 'approved';
+        if ($raw_status === 'inactive') $raw_status = 'suspended';
+        $status = in_array($raw_status, $allowed_statuses, true) ? $raw_status : 'approved';
 
         $check_stmt = $conn->prepare("SELECT id FROM authors WHERE email = ? AND id != ?");
         $check_stmt->bind_param("si", $email, $id);
@@ -100,31 +136,163 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_author'])) {
     }
 }
 
-// Handle Delete Author (CSRF protected)
-if (isset($_GET['delete'])) {
-    if (!verify_csrf($_GET['csrf'] ?? '')) {
+// Handle Delete Author with Article Handover (POST + Transaction + CSRF protected)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_author_confirm'])) {
+    if (!verify_csrf()) {
         $error = "Security check failed. Please refresh and try again.";
     } else {
-        $id = intval($_GET['delete']);
-        $check_news = $conn->prepare("SELECT COUNT(*) as news_count FROM news WHERE author_id = ?");
-        $check_news->bind_param("i", $id);
-        $check_news->execute();
-        $row = $check_news->get_result()->fetch_assoc();
-        $check_news->close();
+        $id = (int)($_POST['delete_author_id'] ?? 0);
+        $article_action = (string)($_POST['article_action'] ?? 'unassign');
+        $reassign_to = (int)($_POST['reassign_to'] ?? 0);
 
-        if (($row['news_count'] ?? 0) > 0) {
-            $error = "Cannot delete author. Author has " . (int)$row['news_count'] . " news articles. Please reassign or delete articles first.";
+        $aChk = $conn->prepare("SELECT id, name, email FROM authors WHERE id = ? LIMIT 1");
+        $aChk->bind_param("i", $id);
+        $aChk->execute();
+        $targetAuthor = $aChk->get_result()->fetch_assoc();
+        $aChk->close();
+
+        if (!$targetAuthor) {
+            $error = "Author not found.";
         } else {
-            $stmt = $conn->prepare("DELETE FROM authors WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            if ($stmt->execute()) {
-                $message = "Author deleted successfully!";
-            } else {
-                $error = "Error deleting author: " . $conn->error;
+            $cntStmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM news WHERE author_id = ?");
+            $cntStmt->bind_param("i", $id);
+            $cntStmt->execute();
+            $artCount = (int)($cntStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+            $cntStmt->close();
+
+            $validAction = true;
+            if ($artCount > 0 && $article_action === 'reassign') {
+                if ($reassign_to <= 0 || $reassign_to === $id) {
+                    $validAction = false;
+                    $error = "Please select another valid author to reassign articles to.";
+                } else {
+                    $rChk = $conn->prepare("SELECT id FROM authors WHERE id = ? LIMIT 1");
+                    $rChk->bind_param("i", $reassign_to);
+                    $rChk->execute();
+                    if ($rChk->get_result()->num_rows === 0) {
+                        $validAction = false;
+                        $error = "Selected target author does not exist.";
+                    }
+                    $rChk->close();
+                }
             }
-            $stmt->close();
+
+            if ($validAction) {
+                $imagesToUnlink = [];
+                $conn->begin_transaction();
+                try {
+                    if ($artCount > 0) {
+                        if ($article_action === 'reassign') {
+                            $up = $conn->prepare("UPDATE news SET author_id = ? WHERE author_id = ?");
+                            $up->bind_param("ii", $reassign_to, $id);
+                            $up->execute();
+                            $up->close();
+
+                            sync_author_article_count($conn, $reassign_to);
+                            $vSync = $conn->prepare("UPDATE authors SET total_views = COALESCE((SELECT SUM(views) FROM news WHERE author_id = ? AND status = 'published'), 0) WHERE id = ?");
+                            if ($vSync) {
+                                $vSync->bind_param("ii", $reassign_to, $reassign_to);
+                                $vSync->execute();
+                                $vSync->close();
+                            }
+                        } elseif ($article_action === 'delete_all') {
+                            $nResStmt = $conn->prepare("SELECT id, image FROM news WHERE author_id = ?");
+                            $nResStmt->bind_param("i", $id);
+                            $nResStmt->execute();
+                            $nRes = $nResStmt->get_result();
+                            $nIds = [];
+                            while ($nrow = $nRes->fetch_assoc()) {
+                                $nIds[] = (int)$nrow['id'];
+                                if (!empty($nrow['image'])) {
+                                    $imagesToUnlink[] = $nrow['image'];
+                                }
+                            }
+                            $nResStmt->close();
+
+                            if (!empty($nIds)) {
+                                $idList = implode(',', $nIds);
+                                foreach (['bookmarks', 'views', 'reading_history', 'comments', 'article_ratings', 'notifications', 'user_notifications'] as $childTbl) {
+                                    if (table_exists($conn, $childTbl)) {
+                                        $conn->query("DELETE FROM `{$childTbl}` WHERE news_id IN ({$idList})");
+                                    }
+                                }
+                            }
+                            $delNews = $conn->prepare("DELETE FROM news WHERE author_id = ?");
+                            $delNews->bind_param("i", $id);
+                            $delNews->execute();
+                            $delNews->close();
+                        } else {
+                            // Preserve articles credited to Editorial Team
+                            $un = $conn->prepare("UPDATE news SET author_id = NULL WHERE author_id = ?");
+                            $un->bind_param("i", $id);
+                            $un->execute();
+                            $un->close();
+                        }
+                    }
+
+                    if (table_exists($conn, 'author_notifications')) {
+                        $dn = $conn->prepare("DELETE FROM author_notifications WHERE author_id = ?");
+                        $dn->bind_param("i", $id);
+                        $dn->execute();
+                        $dn->close();
+                    }
+                    if (table_exists($conn, 'author_sessions')) {
+                        $ds = $conn->prepare("DELETE FROM author_sessions WHERE author_id = ?");
+                        $ds->bind_param("i", $id);
+                        $ds->execute();
+                        $ds->close();
+                    }
+
+                    $delAuthor = $conn->prepare("DELETE FROM authors WHERE id = ?");
+                    $delAuthor->bind_param("i", $id);
+                    $delAuthor->execute();
+                    $delAuthor->close();
+
+                    if (table_exists($conn, 'admin_logs')) {
+                        $lStmt = $conn->prepare("INSERT INTO admin_logs (admin_id, action, details) VALUES (?, 'Delete Author', ?)");
+                        if ($lStmt) {
+                            $actionDesc = $artCount > 0 ? "Deleted author #{$id} ({$targetAuthor['email']}); articles={$artCount} ({$article_action})" : "Deleted author #{$id} ({$targetAuthor['email']})";
+                            $lStmt->bind_param("is", $adminRow['id'], $actionDesc);
+                            $lStmt->execute();
+                            $lStmt->close();
+                        }
+                    }
+
+                    $conn->commit();
+
+                    foreach ($imagesToUnlink as $imgRel) {
+                        $baseImg = basename((string)$imgRel);
+                        foreach (['news', 'articles'] as $sub) {
+                            $p = __DIR__ . '/../uploads/' . $sub . '/' . $baseImg;
+                            if ($baseImg !== '' && is_file($p)) {
+                                @unlink($p);
+                            }
+                        }
+                    }
+
+                    if ($artCount > 0) {
+                        if ($article_action === 'reassign') {
+                            $message = "Author deleted and {$artCount} article(s) reassigned cleanly!";
+                        } elseif ($article_action === 'delete_all') {
+                            $message = "Author and all {$artCount} article(s) deleted permanently.";
+                        } else {
+                            $message = "Author deleted; {$artCount} article(s) preserved under NewsHub Editorial Team.";
+                        }
+                    } else {
+                        $message = "Author deleted successfully!";
+                    }
+                } catch (Throwable $e) {
+                    $conn->rollback();
+                    $error = "Failed to delete author safely: " . $e->getMessage();
+                }
+            }
         }
     }
+}
+
+// Legacy GET delete guard (redirect safely cleanly)
+if (isset($_GET['delete'])) {
+    $error = "Please use the Delete Author confirmation modal to manage author articles safely.";
 }
 
 // Handle Reset Password
@@ -160,19 +328,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
             $ids = implode(',', $author_ids);
             switch ($bulk_action) {
                 case 'activate':
-                    $conn->query("UPDATE authors SET author_status = 'active', updated_at = NOW() WHERE id IN ($ids)");
-                    $message = count($author_ids) . " author(s) activated successfully!";
+                    $conn->query("UPDATE authors SET author_status = 'approved', updated_at = NOW() WHERE id IN ($ids)");
+                    $message = count($author_ids) . " author(s) approved/activated successfully!";
                     break;
                 case 'deactivate':
-                    $conn->query("UPDATE authors SET author_status = 'inactive', updated_at = NOW() WHERE id IN ($ids)");
-                    $message = count($author_ids) . " author(s) deactivated successfully!";
+                    $conn->query("UPDATE authors SET author_status = 'suspended', updated_at = NOW() WHERE id IN ($ids)");
+                    $message = count($author_ids) . " author(s) suspended successfully!";
                     break;
                 case 'delete':
                     $check_news = $conn->query("SELECT COUNT(*) as count FROM news WHERE author_id IN ($ids)");
                     $row = $check_news->fetch_assoc();
                     if (($row['count'] ?? 0) > 0) {
-                        $error = "Cannot delete authors with news articles. Please reassign or delete articles first.";
+                        $conn->begin_transaction();
+                        try {
+                            $conn->query("UPDATE news SET author_id = NULL WHERE author_id IN ($ids)");
+                            if (table_exists($conn, 'author_notifications')) {
+                                $conn->query("DELETE FROM author_notifications WHERE author_id IN ($ids)");
+                            }
+                            if (table_exists($conn, 'author_sessions')) {
+                                $conn->query("DELETE FROM author_sessions WHERE author_id IN ($ids)");
+                            }
+                            $conn->query("DELETE FROM authors WHERE id IN ($ids)");
+                            $conn->commit();
+                            $message = count($author_ids) . " author(s) deleted cleanly and their articles were preserved under NewsHub Editorial Team!";
+                        } catch (Throwable $e) {
+                            $conn->rollback();
+                            $error = "Failed to delete selected authors safely.";
+                        }
                     } else {
+                        if (table_exists($conn, 'author_notifications')) {
+                            $conn->query("DELETE FROM author_notifications WHERE author_id IN ($ids)");
+                        }
+                        if (table_exists($conn, 'author_sessions')) {
+                            $conn->query("DELETE FROM author_sessions WHERE author_id IN ($ids)");
+                        }
                         $conn->query("DELETE FROM authors WHERE id IN ($ids)");
                         $message = count($author_ids) . " author(s) deleted successfully!";
                     }
@@ -198,7 +387,7 @@ $authors_result = $conn->query($authors_query);
 // Get statistics (count both 'active' and 'approved' as active)
 $total_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors")->fetch_assoc()['count'] ?? 0);
 $active_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) IN ('active', 'approved')")->fetch_assoc()['count'] ?? 0);
-$inactive_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'inactive'")->fetch_assoc()['count'] ?? 0);
+$inactive_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) IN ('inactive', 'suspended')")->fetch_assoc()['count'] ?? 0);
 $pending_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'pending'")->fetch_assoc()['count'] ?? 0);
 $rejected_authors = (int)($conn->query("SELECT COUNT(*) as count FROM authors WHERE LOWER(author_status) = 'rejected'")->fetch_assoc()['count'] ?? 0);
 $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_assoc()['count'] ?? 0);
@@ -1099,8 +1288,9 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
                             <td>
                                 <?php 
                                 $status_class = 'badge-active';
-                                switch($author['author_status']) {
-                                    case 'inactive': $status_class = 'badge-inactive'; break;
+                                switch(strtolower((string)$author['author_status'])) {
+                                    case 'inactive':
+                                    case 'suspended': $status_class = 'badge-inactive'; break;
                                     case 'pending': $status_class = 'badge-pending'; break;
                                     case 'rejected': $status_class = 'badge-rejected'; break;
                                 }
@@ -1128,7 +1318,7 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
                                     <button class="btn-action btn-reset" onclick="resetPassword(<?= $author['id'] ?>, '<?= addslashes(htmlspecialchars($author['name'])) ?>')">
                                         <i class="fas fa-key"></i> Reset
                                     </button>
-                                    <button class="btn-action btn-delete" onclick="deleteAuthor(<?= $author['id'] ?>, '<?= addslashes(htmlspecialchars($author['name'])) ?>')">
+                                    <button class="btn-action btn-delete" onclick="deleteAuthor(<?= (int)$author['id'] ?>, '<?= addslashes(htmlspecialchars($author['name'])) ?>', <?= (int)$author['news_count'] ?>)">
                                         <i class="fas fa-trash"></i> Delete
                                     </button>
                                 </div>
@@ -1162,6 +1352,7 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
         </div>
         <form method="POST" id="authorForm">
             <?= csrf_field() ?>
+            <input type="hidden" name="add_author" id="authorFormAction" value="1">
             <input type="hidden" name="author_id" id="author_id">
             <div class="modal-body">
                 <div style="margin-bottom: 15px;">
@@ -1197,11 +1388,10 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
                 <div style="margin-bottom: 15px;">
                     <label style="display: block; margin-bottom: 5px; font-weight: 500; color: var(--text-dark);">Status *</label>
                     <select id="status" name="status" class="form-control" required>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
+                        <option value="approved">Approved (Active)</option>
                         <option value="pending">Pending</option>
+                        <option value="suspended">Suspended (Inactive)</option>
                         <option value="rejected">Rejected</option>
-                        <option value="approved">Approved</option>
                     </select>
                 </div>
                 
@@ -1211,15 +1401,17 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
                 </div>
                 
                 <div id="passwordNote" style="background: var(--lightest-green); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 15px; display: none;">
+                    <label style="display: block; margin-bottom: 6px; font-weight: 500; color: var(--text-dark);">Initial Password (Optional)</label>
+                    <input type="password" id="initial_password" name="initial_password" class="form-control" minlength="6" placeholder="Leave blank to auto-generate temporary password" style="margin-bottom: 8px;">
                     <i class="fas fa-info-circle" style="color: var(--info);"></i>
-                    <span style="font-size: 13px; color: var(--text-dark);">A temporary password will be generated and displayed after adding the author.</span>
+                    <span style="font-size: 13px; color: var(--text-dark);">Leave blank to auto-generate a secure temporary password (also emailed/logged in local mail log).</span>
                 </div>
             </div>
             <div style="padding: 20px; border-top: 1px solid var(--border-color); display: flex; gap: 10px;">
                 <button type="button" class="btn-action" style="flex: 1; background: var(--gray); color: white;" onclick="closeModal()">
                     Cancel
                 </button>
-                <button type="submit" class="btn-action" style="flex: 1; background: var(--dark-green); color: white;">
+                <button type="submit" id="submitAuthorBtn" class="btn-action" style="flex: 1; background: var(--dark-green); color: white;">
                     <span id="submitButtonText">Add Author</span>
                 </button>
             </div>
@@ -1265,36 +1457,72 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
     </div>
 </div>
 
-<!-- Delete Confirmation Modal -->
+<!-- Delete Confirmation Modal with Article Handover -->
+<?php
+$authorOptionsRes = $conn->query("SELECT id, name, email FROM authors ORDER BY name ASC");
+$authorOptions = [];
+while ($authorOptionsRes && ($opt = $authorOptionsRes->fetch_assoc())) {
+    $authorOptions[] = $opt;
+}
+?>
 <div class="modal-overlay" id="deleteModal">
-    <div class="modal-content" style="max-width: 500px;">
+    <div class="modal-content" style="max-width: 560px;">
         <div class="modal-header" style="background: var(--danger);">
             <h3><i class="fas fa-trash"></i> Delete Author</h3>
             <button type="button" class="modal-close" onclick="closeDeleteModal()">
                 <i class="fas fa-times"></i>
             </button>
         </div>
-        <div class="modal-body">
-            <div style="margin-bottom: 20px;">
-                <p>Are you sure you want to delete <strong id="delete_author_name"></strong>?</p>
-                <p style="color: var(--text-light); font-size: 14px;">This action cannot be undone.</p>
+        <form method="POST" id="deleteAuthorForm">
+            <?= csrf_field() ?>
+            <input type="hidden" name="delete_author_id" id="delete_author_id" value="">
+            <div class="modal-body">
+                <div style="margin-bottom: 16px;">
+                    <p>You are about to permanently remove author <strong id="delete_author_name"></strong>.</p>
+                </div>
+
+                <div id="deleteArticlesOptions" style="display: none; margin-bottom: 16px; padding: 15px; border-radius: 10px; background: #fff8e6; border: 1px solid #f5d88d;">
+                    <p style="font-weight: 600; color: #7d5700; margin-bottom: 10px;">
+                        <i class="fas fa-newspaper"></i> This author has <span id="delete_article_count">0</span> article(s). How should their articles be handled?
+                    </p>
+                    <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; cursor: pointer; font-size: 13.5px;">
+                        <input type="radio" name="article_action" value="unassign" checked onchange="toggleReassignSelect()">
+                        <span><strong>Preserve under NewsHub Editorial Team</strong> (Recommended — articles, views, comments &amp; ratings stay live)</span>
+                    </label>
+                    <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; cursor: pointer; font-size: 13.5px;">
+                        <input type="radio" name="article_action" value="reassign" onchange="toggleReassignSelect()">
+                        <span><strong>Reassign all articles to another author</strong></span>
+                    </label>
+                    <div id="reassignSelectBox" style="display: none; margin: 0 0 12px 24px;">
+                        <select name="reassign_to" id="reassign_to" class="form-control">
+                            <option value="">Select receiving author...</option>
+                            <?php foreach ($authorOptions as $ao): ?>
+                                <option value="<?= (int)$ao['id'] ?>"><?= htmlspecialchars($ao['name']) ?> (<?= htmlspecialchars($ao['email']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13.5px; color: #9b1c1c;">
+                        <input type="radio" name="article_action" value="delete_all" onchange="toggleReassignSelect()">
+                        <span><strong>Permanently delete author AND all their articles</strong> (cannot be undone)</span>
+                    </label>
+                </div>
+
+                <div style="background: #f8d7da; padding: 12px 15px; border-radius: 8px; border: 1px solid #f5c6cb;">
+                    <i class="fas fa-exclamation-triangle" style="color: #721c24;"></i>
+                    <span style="color: #721c24; font-size: 13px;">
+                        The author profile and login access will be permanently removed.
+                    </span>
+                </div>
             </div>
-            
-            <div style="background: #f8d7da; padding: 15px; border-radius: 8px; border: 1px solid #f5c6cb;">
-                <i class="fas fa-exclamation-triangle" style="color: #721c24;"></i>
-                <span style="color: #721c24; font-size: 13px;">
-                    All data associated with this author will be permanently deleted. If the author has any news articles, they cannot be deleted until those articles are removed or reassigned.
-                </span>
+            <div style="padding: 20px; border-top: 1px solid var(--border-color); display: flex; gap: 10px;">
+                <button type="button" class="btn-action btn-view" style="flex: 1;" onclick="closeDeleteModal()">
+                    Cancel
+                </button>
+                <button type="submit" name="delete_author_confirm" class="btn-action" style="flex: 1; background: var(--danger); color: white; border: none; cursor: pointer;">
+                    <i class="fas fa-trash"></i> Confirm Delete
+                </button>
             </div>
-        </div>
-        <div style="padding: 20px; border-top: 1px solid var(--border-color); display: flex; gap: 10px;">
-            <button type="button" class="btn-action btn-view" style="flex: 1;" onclick="closeDeleteModal()">
-                Cancel
-            </button>
-            <a href="" id="deleteLink" class="btn-action" style="flex: 1; background: var(--danger); color: white; text-decoration: none; text-align: center;">
-                <i class="fas fa-trash"></i> Delete Author
-            </a>
-        </div>
+        </form>
     </div>
 </div>
 
@@ -1310,6 +1538,7 @@ $total_news = (int)($conn->query("SELECT COUNT(*) as count FROM news")->fetch_as
 function openAddModal() {
     document.getElementById('modalTitle').innerHTML = '<i class="fas fa-user-plus"></i> Add New Author';
     document.getElementById('submitButtonText').textContent = 'Add Author';
+    document.getElementById('authorFormAction').name = 'add_author';
     document.getElementById('authorForm').action = '';
     document.getElementById('author_id').value = '';
     document.getElementById('name').value = '';
@@ -1317,7 +1546,9 @@ function openAddModal() {
     document.getElementById('phone').value = '';
     document.getElementById('bio').value = '';
     document.getElementById('expertise').value = 'General';
-    document.getElementById('status').value = 'active';
+    document.getElementById('status').value = 'approved';
+    const ipw = document.getElementById('initial_password');
+    if (ipw) ipw.value = '';
     document.getElementById('passwordNote').style.display = 'block';
     document.getElementById('authorModal').style.display = 'flex';
 }
@@ -1336,6 +1567,7 @@ function editAuthor(id) {
 
                 document.getElementById('modalTitle').innerHTML = '<i class="fas fa-edit"></i> Edit Author';
                 document.getElementById('submitButtonText').textContent = 'Update Author';
+                document.getElementById('authorFormAction').name = 'update_author';
                 document.getElementById('authorForm').action = '';
                 document.getElementById('author_id').value = data.id;
                 document.getElementById('name').value = data.name;
@@ -1343,7 +1575,7 @@ function editAuthor(id) {
                 document.getElementById('phone').value = data.phone || '';
                 document.getElementById('bio').value = data.author_bio || '';
                 document.getElementById('expertise').value = data.expertise || 'General';
-                document.getElementById('status').value = data.author_status || 'active';
+                document.getElementById('status').value = data.author_status || 'approved';
                 document.getElementById('passwordNote').style.display = 'none';
                 document.getElementById('authorModal').style.display = 'flex';
             } catch (e) {
@@ -1361,9 +1593,33 @@ function resetPassword(id, name) {
     document.getElementById('resetModal').style.display = 'flex';
 }
 
-function deleteAuthor(id, name) {
+function toggleReassignSelect() {
+    const selected = document.querySelector('input[name="article_action"]:checked')?.value;
+    const box = document.getElementById('reassignSelectBox');
+    const sel = document.getElementById('reassign_to');
+    if (box) box.style.display = (selected === 'reassign') ? 'block' : 'none';
+    if (sel) sel.required = (selected === 'reassign');
+}
+
+function deleteAuthor(id, name, articleCount = 0) {
+    document.getElementById('delete_author_id').value = id;
     document.getElementById('delete_author_name').textContent = name;
-    document.getElementById('deleteLink').href = '?delete=' + encodeURIComponent(id) + '&csrf=' + <?= json_encode(csrf_token()) ?>;
+    const cntEl = document.getElementById('delete_article_count');
+    const optsBox = document.getElementById('deleteArticlesOptions');
+    if (cntEl) cntEl.textContent = articleCount;
+    if (optsBox) optsBox.style.display = articleCount > 0 ? 'block' : 'none';
+
+    const sel = document.getElementById('reassign_to');
+    if (sel) {
+        Array.from(sel.options).forEach(opt => {
+            opt.disabled = (parseInt(opt.value || '0', 10) === parseInt(id, 10));
+        });
+        sel.value = '';
+    }
+    const defaultRadio = document.querySelector('input[name="article_action"][value="unassign"]');
+    if (defaultRadio) defaultRadio.checked = true;
+    toggleReassignSelect();
+
     document.getElementById('deleteModal').style.display = 'flex';
 }
 

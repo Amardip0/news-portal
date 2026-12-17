@@ -86,10 +86,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
         $new_status = $_POST['status'] ?? 'published';
         $allowed_statuses = ['draft', 'pending', 'published', 'rejected'];
         if (in_array($new_status, $allowed_statuses, true)) {
-            $update_stmt = $conn->prepare("UPDATE news SET status = ?, updated_at = NOW() WHERE id = ?");
-            $update_stmt->bind_param("si", $new_status, $news_id);
+            if ($new_status === 'published') {
+                $admId = (int)($adminRow['id'] ?? $_SESSION['admin_id'] ?? 0);
+                $update_stmt = $conn->prepare("UPDATE news SET status = ?, approved_by = ?, approved_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $update_stmt->bind_param("sii", $new_status, $admId, $news_id);
+            } else {
+                $update_stmt = $conn->prepare("UPDATE news SET status = ?, updated_at = NOW() WHERE id = ?");
+                $update_stmt->bind_param("si", $new_status, $news_id);
+            }
             if ($update_stmt->execute()) {
                 $news['status'] = $new_status;
+                if (!empty($news['author_id'])) {
+                    sync_author_article_count($conn, (int)$news['author_id']);
+                }
                 $status_message = "Article status updated to " . ucfirst($new_status);
             }
             $update_stmt->close();
@@ -100,9 +109,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
 // Handle article deletion
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_article'])) {
     if (verify_csrf()) {
+        $authOwner = (int)($news['author_id'] ?? 0);
         $delete_stmt = $conn->prepare("DELETE FROM news WHERE id = ?");
         $delete_stmt->bind_param("i", $news_id);
         if ($delete_stmt->execute()) {
+            if ($authOwner > 0) {
+                sync_author_article_count($conn, $authOwner);
+            }
             header("Location: manage-news.php?deleted=1");
             exit;
         }
@@ -499,33 +512,6 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
 
         <!-- Logout Confirmation Modal -->
         <div id="logoutConfirmation" class="confirmation-modal">
-            <div class="confirmation-content">
-                <div class="text-center mb-6">
-                    <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-yellow-100 to-yellow-200 flex items-center justify-center">
-                        <i class="fas fa-exclamation-triangle text-2xl text-yellow-600"></i>
-                    </div>
-                    <h3 class="text-xl font-bold text-gray-900 mb-2">Confirm Logout</h3>
-                    <p class="text-gray-600">Are you sure you want to logout from the admin panel?</p>
-                    <div class="mt-4 p-3 logout-warning rounded-lg">
-                        <p class="text-sm text-gray-700">
-                            <i class="fas fa-info-circle text-yellow-600 mr-1"></i>
-                            You will need to login again to access the admin panel.
-                        </p>
-                    </div>
-                </div>
-                <div class="flex space-x-3">
-                    <button onclick="hideLogoutConfirmation()" 
-                            class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                        Cancel
-                    </button>
-                    <a href="logout.php" 
-                       class="flex-1 px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-lg hover:shadow-lg transition-all text-center">
-                        Logout
-                    </a>
-                </div>
-            </div>
-        </div>
-
         <!-- Delete Confirmation Modal -->
         <div id="deleteConfirmation" class="confirmation-modal">
             <div class="confirmation-content">
@@ -736,7 +722,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                                     <span>Print Article</span>
                                 </a>
                                 
-                                <a href="../view-news.php?id=<?= $news_id ?>" target="_blank"
+                                <a href="../article.php?id=<?= $news_id ?>" target="_blank"
                                    class="flex items-center justify-center space-x-2 px-4 py-3 bg-green-50 text-green-700 rounded-xl hover:bg-green-100 transition-colors">
                                     <i class="fas fa-external-link-alt"></i>
                                     <span>View Live</span>
@@ -954,7 +940,7 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                                 ?>
                                 <div class="flex">
                                     <input type="text" 
-                                           value="<?= e($scheme . $host . app_url('view-news.php?id=' . $news_id)) ?>"
+                                           value="<?= e($scheme . $host . app_url('article.php?id=' . $news_id)) ?>"
                                            class="flex-1 px-3 py-2 bg-white/10 border border-white/20 rounded-l-lg text-sm text-white"
                                            readonly>
                                     <button onclick="copyToClipboard(this.previousElementSibling.value)"
@@ -1113,16 +1099,6 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
         }
 
         // Modal functions
-        function showLogoutConfirmation() {
-            document.getElementById('logoutConfirmation').classList.add('active');
-            document.body.style.overflow = 'hidden';
-        }
-
-        function hideLogoutConfirmation() {
-            document.getElementById('logoutConfirmation').classList.remove('active');
-            document.body.style.overflow = 'auto';
-        }
-
         function showDeleteConfirmation() {
             document.getElementById('deleteConfirmation').classList.add('active');
             document.body.style.overflow = 'hidden';
@@ -1135,14 +1111,8 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
 
         // Close modal when clicking outside
         document.addEventListener('click', function(e) {
-            const logoutModal = document.getElementById('logoutConfirmation');
             const deleteModal = document.getElementById('deleteConfirmation');
-            
-            if (logoutModal.classList.contains('active') && e.target === logoutModal) {
-                hideLogoutConfirmation();
-            }
-            
-            if (deleteModal.classList.contains('active') && e.target === deleteModal) {
+            if (deleteModal && deleteModal.classList.contains('active') && e.target === deleteModal) {
                 hideDeleteConfirmation();
             }
         });
@@ -1150,7 +1120,6 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
         // Close modal with Escape key
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
-                hideLogoutConfirmation();
                 hideDeleteConfirmation();
             }
         });

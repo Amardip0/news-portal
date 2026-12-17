@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/../config/database.php';
+enforce_author_portal_access(false, false);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -486,6 +488,7 @@ session_start();
             }
         }
     </style>
+    <?php include_once __DIR__ . '/../includes/theme-motion.php'; ?>
 </head>
 <body>
     <!-- Header -->
@@ -510,9 +513,9 @@ session_start();
                     <i class="fas fa-sign-in-alt"></i>
                     <span>Author Login</span>
                 </a>
-                <a href="register.php" class="nav-link">
-                    <i class="fas fa-user-plus"></i>
-                    <span>Become Author</span>
+                <a href="contact.php" class="nav-link">
+                    <i class="fas fa-envelope"></i>
+                    <span>Contact</span>
                 </a>
             </nav>
         </div>
@@ -814,7 +817,7 @@ session_start();
                                 <i class="fas fa-envelope"></i>
                             </div>
                             <h3>Email</h3>
-                            <p>privacy@newshub.local</p>
+                            <p>privacy@newshub.in</p>
                         </div>
                         
                         <div class="contact-card">
@@ -822,7 +825,7 @@ session_start();
                                 <i class="fas fa-phone"></i>
                             </div>
                             <h3>Phone</h3>
-                            <p>+1 (234) 567-8900</p>
+                            <p>+91 22 4890 1200</p>
                         </div>
                         
                         <div class="contact-card">
@@ -830,7 +833,7 @@ session_start();
                                 <i class="fas fa-map-marker-alt"></i>
                             </div>
                             <h3>Address</h3>
-                            <p>123 Forest Street<br>Green City, GC 12345</p>
+                            <p>Express Media Towers, BKC<br>Mumbai, Maharashtra 400051, India</p>
                         </div>
                         
                         <div class="contact-card">
@@ -855,7 +858,7 @@ session_start();
                     <ul class="footer-links">
                         <li><a href="../index.php"><i class="fas fa-home"></i> Home</a></li>
                         <li><a href="login.php"><i class="fas fa-sign-in-alt"></i> Author Login</a></li>
-                        <li><a href="register.php"><i class="fas fa-user-plus"></i> Become Author</a></li>
+                        <li><a href="contact.php"><i class="fas fa-envelope"></i> Contact Editorial</a></li>
                         <li><a href="terms.php"><i class="fas fa-file-contract"></i> Terms of Service</a></li>
                     </ul>
                 </div>

@@ -2,6 +2,11 @@
 session_start();
 require_once __DIR__ . '/../config/database.php';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verify_csrf()) {
+    header('Location: ../index.php');
+    exit;
+}
+
 if (isset($_SESSION['user_id'])) {
     $user_id = (int)$_SESSION['user_id'];
     $current_login_id = (int)($_SESSION['current_login_id'] ?? 0);

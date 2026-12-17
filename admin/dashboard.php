@@ -33,11 +33,10 @@ $total_published_news = (int)($conn->query("SELECT COUNT(*) AS total FROM news W
 $total_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors")->fetch_assoc()['total'] ?? 0);
 $pending_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHERE author_status = 'pending'")->fetch_assoc()['total'] ?? 0);
 
-// Today's stats
-$today = date('Y-m-d');
-$today_news = $conn->query("SELECT COUNT(*) AS total FROM news WHERE DATE(created_at) = '$today'")->fetch_assoc()['total'];
-$today_users = $conn->query("SELECT COUNT(*) AS total FROM users WHERE DATE(created_at) = '$today'")->fetch_assoc()['total'];
-$today_authors = $conn->query("SELECT COUNT(*) AS total FROM authors WHERE DATE(created_at) = '$today'")->fetch_assoc()['total'];
+// Today's stats (prepared/DB date queries)
+$today_news = (int)($conn->query("SELECT COUNT(*) AS total FROM news WHERE DATE(created_at) = CURDATE()")->fetch_assoc()['total'] ?? 0);
+$today_users = (int)($conn->query("SELECT COUNT(*) AS total FROM users WHERE DATE(created_at) = CURDATE()")->fetch_assoc()['total'] ?? 0);
+$today_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHERE DATE(created_at) = CURDATE()")->fetch_assoc()['total'] ?? 0);
 
 // Recent data from different tables
 $recent_news = $conn->query("SELECT * FROM news ORDER BY created_at DESC LIMIT 5");
@@ -46,10 +45,19 @@ $recent_authors = $conn->query("SELECT id, name, email, author_status, created_a
 
 // Get monthly stats for chart
 $monthly_stats = [];
+$mStmt = $conn->prepare("SELECT COUNT(*) as count FROM news WHERE DATE_FORMAT(created_at, '%Y-%m') = ?");
 for ($i = 5; $i >= 0; $i--) {
     $month = date('Y-m', strtotime("-$i months"));
-    $query = $conn->query("SELECT COUNT(*) as count FROM news WHERE DATE_FORMAT(created_at, '%Y-%m') = '$month'");
-    $monthly_stats[$month] = $query->fetch_assoc()['count'];
+    if ($mStmt) {
+        $mStmt->bind_param("s", $month);
+        $mStmt->execute();
+        $monthly_stats[$month] = (int)($mStmt->get_result()->fetch_assoc()['count'] ?? 0);
+    } else {
+        $monthly_stats[$month] = 0;
+    }
+}
+if ($mStmt) {
+    $mStmt->close();
 }
 ?>
 <!DOCTYPE html>
@@ -1026,42 +1034,6 @@ for ($i = 5; $i >= 0; $i--) {
 </head>
 
 <body>
-<!-- logout confermation -->
-
-<!-- Logout Confirmation Modal -->
-<div id="logoutModal" class="logout-modal">
-    <div class="logout-modal-content">
-        <div class="logout-modal-icon">
-            <i class="fas fa-sign-out-alt"></i>
-        </div>
-        
-        <h3 class="logout-modal-title">Confirm Logout</h3>
-        
-        <p class="logout-modal-message">
-            Are you sure you want to logout from Admin Panel?<br>
-            <small class="text-muted">You'll need to sign in again to access the dashboard.</small>
-        </p>
-        
-        <div class="logout-modal-actions">
-            <button type="button" class="logout-modal-cancel" onclick="closeLogoutModal()">
-                <i class="fas fa-times me-2"></i>
-                Cancel
-            </button>
-            <form id="logoutForm" action="logout.php" method="POST" style="display: none;">
-                <?= csrf_field() ?>
-                <input type="hidden" name="logout" value="1">
-            </form>
-            <button type="button" class="logout-modal-confirm" onclick="performLogout()">
-                <i class="fas fa-sign-out-alt me-2"></i>
-                Logout
-            </button>
-        </div>
-    </div>
-</div>
-
-
-
-
   <div class="dashboard-container">
     <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
 
@@ -1071,15 +1043,20 @@ for ($i = 5; $i >= 0; $i--) {
       <div class="header">
         <div class="header-left">
           <h1>Welcome, <?= htmlspecialchars($admin['name'] ?? 'Admin') ?></h1>
-          <p> News Hub Administration Panel</p>
+          <p>News Hub Administration Panel &bull; <span id="adminLiveStatus" style="color:#2E8B57;font-weight:700;">Live Sync Active</span></p>
         </div>
-        <div class="admin-profile">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <a href="broadcast.php" style="display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:12px;background:linear-gradient(135deg,#134E5E,#2E8B57);color:#fff;font-weight:700;font-size:.88rem;text-decoration:none;box-shadow:0 8px 18px rgba(19,78,94,0.2);">
+            <i class="fas fa-bullhorn"></i> Broadcast &amp; Email All
+          </a>
+          <div class="admin-profile">
           <div class="admin-avatar">
             <?= strtoupper(substr($admin['name'] ?? 'A', 0, 1)) ?>
           </div>
           <div class="admin-info">
             <h3><?= htmlspecialchars($admin['name'] ?? 'Admin') ?></h3>
             <p><?= htmlspecialchars($admin['email'] ?? 'admin@example.com') ?></p>
+          </div>
           </div>
         </div>
       </div>
@@ -1092,7 +1069,7 @@ for ($i = 5; $i >= 0; $i--) {
           </div>
           <div class="stat-content">
             <h3>Total News</h3>
-            <div class="stat-number"><?= $total_news ?></div>
+            <div class="stat-number" id="liveTotalNews"><?= $total_news ?></div>
             <div class="stat-trend">
               <i class="fas fa-arrow-up"></i>
               +<?= $today_news ?> today
@@ -1106,7 +1083,7 @@ for ($i = 5; $i >= 0; $i--) {
           </div>
           <div class="stat-content">
             <h3>Total Users</h3>
-            <div class="stat-number"><?= $total_users ?></div>
+            <div class="stat-number" id="liveTotalUsers"><?= $total_users ?></div>
             <div class="stat-trend">
               <i class="fas fa-arrow-up"></i>
               +<?= $today_users ?> today
@@ -1120,7 +1097,7 @@ for ($i = 5; $i >= 0; $i--) {
           </div>
           <div class="stat-content">
             <h3>Total Authors</h3>
-            <div class="stat-number"><?= $total_authors ?></div>
+            <div class="stat-number" id="liveTotalAuthors"><?= $total_authors ?></div>
             <div class="stat-trend">
               <i class="fas fa-arrow-up"></i>
               +<?= $today_authors ?> today
@@ -1134,7 +1111,7 @@ for ($i = 5; $i >= 0; $i--) {
           </div>
           <div class="stat-content">
             <h3>Pending Applications</h3>
-            <div class="stat-number"><?= $pending_authors ?></div>
+            <div class="stat-number" id="livePendingAuthors"><?= $pending_authors ?></div>
             <div class="stat-trend">
               <i class="fas fa-clock"></i>
               Awaiting Review
@@ -1245,7 +1222,7 @@ for ($i = 5; $i >= 0; $i--) {
             <i class="fas fa-comments"></i>
             <div class="stat-mini-content">
               <h4>Total Comments</h4>
-              <div class="number"><?= $total_comments ?></div>
+              <div class="number" id="liveTotalComments"><?= $total_comments ?></div>
             </div>
           </div>
           <div class="stat-mini">
@@ -1259,14 +1236,14 @@ for ($i = 5; $i >= 0; $i--) {
             <i class="fas fa-eye"></i>
             <div class="stat-mini-content">
               <h4>News Views</h4>
-              <div class="number"><?= number_format($total_views) ?></div>
+              <div class="number" id="liveTotalViews"><?= number_format($total_views) ?></div>
             </div>
           </div>
           <div class="stat-mini">
             <i class="fas fa-check-circle"></i>
             <div class="stat-mini-content">
               <h4>Published News</h4>
-              <div class="number"><?= number_format($total_published_news) ?></div>
+              <div class="number" id="livePublishedNews"><?= number_format($total_published_news) ?></div>
             </div>
           </div>
         </div>
@@ -1281,147 +1258,47 @@ for ($i = 5; $i >= 0; $i--) {
   </div>
 
   <script>
-
-
-
-//    // Logout Modal Functions// Logout Modal Functions
-function openLogoutModal() {
-    const modal = document.getElementById('logoutModal');
-    const content = document.querySelector('.logout-modal-content');
-    
-    // Close sidebar if open on mobile
-    if (window.innerWidth <= 992) {
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar && sidebar.classList.contains('active')) {
-            sidebar.classList.remove('active');
-        }
-    }
-    
-    modal.classList.add('active');
-    document.body.style.overflow = 'hidden';
-    
-    // Add keyboard focus to cancel button for accessibility
-    setTimeout(() => {
-        const cancelBtn = document.querySelector('.logout-modal-cancel');
-        if (cancelBtn) cancelBtn.focus();
-    }, 100);
-}
-
-function closeLogoutModal() {
-    const modal = document.getElementById('logoutModal');
-    const content = document.querySelector('.logout-modal-content');
-    
-    // Add closing animation
-    content.style.transform = 'translateY(30px) scale(0.95)';
-    content.style.opacity = '0';
-    
-    setTimeout(() => {
-        modal.classList.remove('active');
-        document.body.style.overflow = '';
-        content.style.transform = '';
-        content.style.opacity = '';
-    }, 300);
-}
-
-function performLogout() {
-    const confirmBtn = document.querySelector('.logout-modal-confirm');
-    const originalText = confirmBtn.innerHTML;
-    const originalWidth = confirmBtn.offsetWidth;
-    
-    // Show loading state with animation
-    confirmBtn.innerHTML = `
-        <i class="fas fa-spinner fa-spin me-2"></i>
-        <span>Logging out...</span>
-    `;
-    confirmBtn.style.width = originalWidth + 'px';
-    confirmBtn.disabled = true;
-    confirmBtn.style.opacity = '0.8';
-    
-    // Disable cancel button too
-    const cancelBtn = document.querySelector('.logout-modal-cancel');
-    if (cancelBtn) {
-        cancelBtn.disabled = true;
-        cancelBtn.style.opacity = '0.6';
-    }
-    
-    // Add success animation before redirect
-    setTimeout(() => {
-        confirmBtn.innerHTML = `
-            <i class="fas fa-check me-2"></i>
-            <span>Logged out successfully!</span>
-        `;
-        confirmBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
-        
-        // Submit form after animation
-        setTimeout(() => {
-            document.getElementById('logoutForm').submit();
-        }, 800);
-    }, 1000);
-}
-
-// Close modal with ESC key
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-        closeLogoutModal();
-    }
-});
-
-// Close modal when clicking outside
-document.addEventListener('click', function(e) {
-    const modal = document.getElementById('logoutModal');
-    if (e.target === modal) {
-        closeLogoutModal();
-    }
-});
-
-// Prevent modal close when clicking inside content
-document.querySelector('.logout-modal-content').addEventListener('click', function(e) {
-    e.stopPropagation();
-});
-
-// Add click event to sidebar nav items (except logout) to close modal
-document.querySelectorAll('.nh-admin-link:not(.nh-admin-logout-btn)').forEach(item => {
-    item.addEventListener('click', function() {
-        const logoutModal = document.getElementById('logoutModal');
-        if (logoutModal && logoutModal.classList.contains('active')) {
-            closeLogoutModal();
-        }
-    });
-});
-
-// Auto-close logout modal when window resizes to desktop
-window.addEventListener('resize', function() {
-    if (window.innerWidth > 992) {
-        const logoutModal = document.getElementById('logoutModal');
-        if (logoutModal.classList.contains('active')) {
-            closeLogoutModal();
-        }
-    }
-});
-
-    // Auto-refresh pending count
+    // Real-time async dashboard polling via api/admin-live.php (updates stats + sidebar badges live)
     setInterval(function() {
-      fetch('dashboard.php?ajax=pending_count')
+      if (document.hidden) return;
+      fetch('../api/admin-live.php', { cache: 'no-store' })
         .then(response => response.json())
         .then(data => {
+          if (!data || !data.success) return;
+          const s = data.stats || {};
+          const setNum = (id, val) => {
+            const el = document.getElementById(id);
+            if (el && val !== undefined) el.textContent = Number(val).toLocaleString();
+          };
+          setNum('liveTotalNews', s.total_news);
+          setNum('liveTotalUsers', s.total_users);
+          setNum('liveTotalAuthors', s.total_authors);
+          setNum('livePendingAuthors', data.pending_authors);
+          setNum('liveTotalComments', s.total_comments);
+          setNum('liveTotalViews', s.total_views);
+          setNum('livePublishedNews', s.published_news);
+          const statusEl = document.getElementById('adminLiveStatus');
+          if (statusEl && data.server_time) {
+            statusEl.textContent = 'Live Synced ' + data.server_time.split(' ')[1];
+          }
           const link = document.querySelector('#nhAdminSidebar a[href="approve-authors.php"]');
           if (!link) return;
-          const badge = link.querySelector('.nh-admin-badge');
-          if (data.pending > 0) {
+          const badge = link.querySelector('.nh-nav-badge');
+          if (data.pending_authors > 0) {
             if (badge) {
-              badge.textContent = data.pending;
+              badge.textContent = data.pending_authors;
             } else {
               const newBadge = document.createElement('span');
-              newBadge.className = 'nh-admin-badge';
-              newBadge.textContent = data.pending;
+              newBadge.className = 'nh-nav-badge badge';
+              newBadge.textContent = data.pending_authors;
               link.appendChild(newBadge);
             }
           } else if (badge) {
             badge.remove();
           }
         })
-        .catch(error => console.error('Error:', error));
-    }, 30000);
+        .catch(() => {});
+    }, 10000);
 
     // News Chart
     const ctx = document.getElementById('newsChart').getContext('2d');

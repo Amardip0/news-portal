@@ -125,10 +125,17 @@ $category_stats = $conn->query("
     
     <div class="main-content">
         <div class="p-6">
-            <!-- Page Header -->
-            <div class="mb-8">
-                <h1 class="text-3xl font-bold text-gray-900">Analytics Dashboard</h1>
-                <p class="text-gray-600 mt-2">Track your website performance and user engagement</p>
+            <!-- Unified Forest Green Page Hero -->
+            <div class="nh-page-hero">
+                <div>
+                    <span class="nh-hero-pill"><i class="fas fa-chart-line"></i> Platform Intelligence</span>
+                    <h1>Analytics Dashboard</h1>
+                    <p>Track article reach, reader growth, and engagement metrics in real time.</p>
+                </div>
+                <div class="nh-hero-actions">
+                    <a href="dashboard.php" class="nh-hero-btn"><i class="fas fa-tachometer-alt"></i> Overview</a>
+                    <a href="manage-news.php" class="nh-hero-btn nh-hero-btn-solid"><i class="fas fa-newspaper"></i> Manage News</a>
+                </div>
             </div>
 
             <!-- Overview Stats -->
@@ -253,7 +260,7 @@ $category_stats = $conn->query("
                             ?>
                                 <tr class="border-b border-gray-100 hover:bg-gray-50">
                                     <td class="py-3 px-4">
-                                        <a href="view-news.php?id=<?= $article['id'] ?>" target="_blank" 
+                                        <a href="news-details.php?id=<?= $article['id'] ?>" target="_blank" 
                                            class="font-medium text-gray-900 hover:text-[#71B280] transition-colors">
                                             <?= htmlspecialchars($article['title']) ?>
                                         </a>
@@ -405,7 +412,7 @@ $category_stats = $conn->query("
                 backgroundColor: [
                     '#134E5E', '#71B280', '#9CCB86', '#5D737E',
                     '#3B82F6', '#10B981', '#F59E0B', '#EF4444',
-                    '#8B5CF6', '#EC4899'
+                    '#2E8B57', '#0D9488'
                 ],
                 borderWidth: 1
             }]

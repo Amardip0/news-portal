@@ -254,37 +254,45 @@ if (($_GET['ajax'] ?? '') === 'table_sql') {
     </style>
 </head>
 <body>
+    <?php include __DIR__ . '/../includes/admin-sidebar.php'; ?>
+    <div class="main-content">
     <!-- Navigation -->
-    <nav class="gradient-bg text-white py-4 px-6 shadow-lg">
-        <div class="max-w-7xl mx-auto">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <a href="../guest-index.php" class="hover:text-[#9CCB86] transition-colors">
-                        <i class="fas fa-arrow-left text-xl"></i>
-                    </a>
-                    <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
-                        <i class="fas fa-database"></i>
-                    </div>
-                    <div>
-                        <h1 class="text-2xl font-bold">Database Schema</h1>
-                        <p class="text-sm text-white/80">News Hub Database Structure</p>
-                    </div>
+    <nav class="gradient-bg text-white py-4 px-6 rounded-2xl shadow-lg mb-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+                <a href="../admin/dashboard.php" class="hover:text-[#9CCB86] transition-colors" title="Back to Admin Dashboard">
+                    <i class="fas fa-arrow-left text-xl"></i>
+                </a>
+                <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
+                    <i class="fas fa-database"></i>
                 </div>
-                <div class="flex items-center space-x-4">
-                    <a href="../admin/dashboard.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-cog"></i>
-                        <span>Admin Panel</span>
-                    </a>
-                    <button onclick="window.print()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors">
-                        <i class="fas fa-print"></i>
-                        <span>Print</span>
-                    </button>
+                <div>
+                    <h1 class="text-2xl font-bold">Database Schema</h1>
+                    <p class="text-sm text-white/80">News Hub Database Structure</p>
                 </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="erd.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-project-diagram"></i>
+                    <span>ER Diagram</span>
+                </a>
+                <a href="table-preview.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-table"></i>
+                    <span>Table Preview</span>
+                </a>
+                <a href="../admin/dashboard.php" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-tachometer-alt"></i>
+                    <span>Dashboard</span>
+                </a>
+                <button onclick="window.print()" class="flex items-center space-x-2 bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full transition-colors text-sm font-medium">
+                    <i class="fas fa-print"></i>
+                    <span>Print</span>
+                </button>
             </div>
         </div>
     </nav>
 
-    <div class="max-w-7xl mx-auto px-4 py-8">
+    <div>
         <!-- Header Stats -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <?php
@@ -863,6 +871,7 @@ if (($_GET['ajax'] ?? '') === 'table_sql') {
         });
         <?php endif; ?>
     </script>
+    </div>
 </body>
 </html>
 <?php $conn->close(); ?>

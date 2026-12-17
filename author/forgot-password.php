@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/mail.php';
+enforce_author_portal_access(false, false);
 
 $message = '';
 $alert_class = '';
@@ -15,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $message = "Please enter a valid email address!";
+            $alert_class = 'alert-danger';
+        } elseif (!empty($_SESSION['author_otp_cooldown']) && (time() - (int)$_SESSION['author_otp_cooldown']) < 60) {
+            $wait = 60 - (time() - (int)$_SESSION['author_otp_cooldown']);
+            $message = "Please wait {$wait} seconds before requesting another OTP.";
             $alert_class = 'alert-danger';
         } else {
             $stmt = $conn->prepare("SELECT id, name, email FROM authors WHERE email = ? LIMIT 1");
@@ -52,11 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $mailResult = send_app_email($author['email'], $author['name'], 'NewsHub Author Password Reset OTP', $body);
 
-                $_SESSION['reset_email'] = $email;
-                $_SESSION['reset_user_type'] = 'author';
-                unset($_SESSION['author_otp_attempts']);
-
-                if ($mailResult['success'] || !empty($mailResult['dev_fallback'])) {
+                if ($mailResult['success']) {
+                    $_SESSION['reset_email'] = $email;
+                    $_SESSION['reset_user_type'] = 'author';
+                    $_SESSION['author_otp_cooldown'] = time();
+                    unset($_SESSION['author_otp_attempts']);
                     header("Location: verify-otp.php");
                     exit;
                 }
@@ -64,8 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = "Could not send email right now. Please try again later.";
                 $alert_class = 'alert-danger';
             } else {
-                $message = "No author account found with that email address.";
-                $alert_class = 'alert-danger';
+                $_SESSION['author_otp_cooldown'] = time();
+                $message = "If an author account exists for that email, a password reset OTP has been sent.";
+                $alert_class = 'alert-info';
             }
         }
     }
@@ -76,101 +82,90 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Author Forgot Password - NewsHub</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        :root {
-            --forest-green: #134E5E;
-            --forest-light: #71b280;
-            --gradient-bg: linear-gradient(135deg, #134E5E 0%, #71B280 100%);
-        }
-        body {
-            background: linear-gradient(135deg, #f0f7f1 0%, #e8f5e9 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Segoe UI', system-ui, sans-serif;
-            padding: 20px;
-        }
-        .card {
-            border: none;
-            border-radius: 20px;
-            box-shadow: 0 20px 50px rgba(19, 78, 94, 0.2);
-            overflow: hidden;
-            max-width: 450px;
-            width: 100%;
-        }
-        .card-header {
-            background: var(--gradient-bg);
-            color: white;
-            padding: 30px;
-            text-align: center;
-            border: none;
-        }
-        .header-icon {
-            width: 70px;
-            height: 70px;
-            background: rgba(255,255,255,0.2);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 15px;
-            font-size: 2rem;
-        }
-        .card-body {
-            padding: 35px;
-            background: white;
-        }
-        .btn-primary-custom {
-            background: var(--gradient-bg);
-            border: none;
-            padding: 14px;
-            border-radius: 12px;
-            font-weight: 600;
-            width: 100%;
-            color: white;
-            transition: all 0.3s;
-        }
-        .btn-primary-custom:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px rgba(19, 78, 94, 0.3);
-        }
-    </style>
+    <meta name="robots" content="noindex, nofollow">
+    <title>Author Password Recovery — NewsHub India</title>
+    <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body>
-    <div class="card">
-        <div class="card-header">
-            <div class="header-icon"><i class="fas fa-key"></i></div>
-            <h3>Author Password Reset</h3>
-            <p class="mb-0 opacity-75">Enter your registered author email</p>
-        </div>
-        <div class="card-body">
+<body class="nh-auth-body">
+    <div class="nh-auth-shell">
+        <aside class="nh-auth-aside">
+            <a href="../index.php" class="nh-auth-brand">
+                <span class="nh-auth-logo"><i class="fas fa-pen-nib"></i></span>
+                <span>
+                    <span class="nh-auth-brand-name">NewsHub</span>
+                    <span class="nh-auth-brand-sub">Editorial Recovery</span>
+                </span>
+            </a>
+
+            <div class="nh-auth-aside-copy">
+                <span class="nh-auth-pill"><i class="fas fa-envelope"></i> Step 1 of 3</span>
+                <h1>Reset Your Author Studio Password.</h1>
+                <p>Enter your contributor email address to receive a secure 6-digit verification code.</p>
+
+                <ul class="nh-auth-points">
+                    <li><i class="fas fa-clock"></i> Valid for 10 minutes only</li>
+                    <li><i class="fas fa-user-lock"></i> Portal-verified contributor flow</li>
+                    <li><i class="fas fa-shield-halved"></i> Cooldown protected requests</li>
+                </ul>
+            </div>
+
+            <div class="nh-auth-aside-foot">
+                &copy; <?= date('Y') ?> NewsHub India &bull; Editorial Security
+            </div>
+        </aside>
+
+        <main class="nh-auth-panel">
+            <div class="nh-step-bar" aria-label="Recovery progress">
+                <div class="nh-step-dot active"></div>
+                <div class="nh-step-dot"></div>
+                <div class="nh-step-dot"></div>
+            </div>
+
+            <div class="nh-auth-heading">
+                <h2>Contributor Recovery</h2>
+                <p>Remembered your password? <a href="login.php">Sign in to Studio</a></p>
+            </div>
+
             <?php if ($message): ?>
-                <div class="alert <?= e($alert_class) ?> alert-dismissible fade show" role="alert">
-                    <?= e($message) ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <?php $nhAlertCls = $alert_class === 'alert-info' ? 'nh-alert-info' : 'nh-alert-danger'; ?>
+                <div class="nh-alert <?= $nhAlertCls ?>" role="alert">
+                    <i class="fas <?= $alert_class === 'alert-info' ? 'fa-info-circle' : 'fa-exclamation-circle' ?>" style="margin-top:2px;"></i>
+                    <div><?= e($message) ?></div>
                 </div>
             <?php endif; ?>
-            <form method="POST">
+
+            <form method="POST" id="authorForgotForm" novalidate>
                 <?= csrf_field() ?>
-                <div class="mb-4">
-                    <label class="form-label fw-bold">Author Email</label>
-                    <input type="email" name="email" class="form-control form-control-lg" placeholder="author@example.com" required autofocus>
+
+                <div class="nh-field">
+                    <label for="email">Contributor Email</label>
+                    <div class="nh-input-wrap">
+                        <i class="fas fa-envelope nh-input-icon"></i>
+                        <input type="email" class="nh-input" id="email" name="email"
+                               value="<?= e($_POST['email'] ?? '') ?>"
+                               placeholder="author@newshub.in" required autocomplete="email" autofocus>
+                    </div>
                 </div>
-                <button type="submit" class="btn-primary-custom">
-                    <i class="fas fa-paper-plane me-2"></i> Send Reset OTP
+
+                <button type="submit" class="nh-btn-primary" id="submitBtn">
+                    <i class="fas fa-paper-plane"></i>
+                    <span>Send Author OTP</span>
                 </button>
             </form>
-            <div class="text-center mt-4">
-                <a href="login.php" class="text-decoration-none fw-semibold" style="color: #134E5E;">
-                    <i class="fas fa-arrow-left me-1"></i> Back to Author Login
-                </a>
+
+            <div class="nh-auth-links">
+                <a href="login.php"><i class="fas fa-arrow-left"></i> Author Sign In</a>
+                <a href="../index.php"><i class="fas fa-home"></i> Home Feed</a>
             </div>
-        </div>
+        </main>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        document.getElementById('authorForgotForm').addEventListener('submit', function () {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Sending OTP...</span>';
+        });
+    </script>
 </body>
 </html>
