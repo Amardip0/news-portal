@@ -14,7 +14,7 @@
     { "src": "^/uploads/.*\\.(php|phtml|php3|php4|php5|php7|php8|phar|sh|pl|py|cgi)$", "status": 404, "dest": "/404.php" },
     { "src": "^/assets/(.*)$", "dest": "/assets/$1" },
     { "src": "^/uploads/(.*)$", "dest": "/uploads/$1" },
-    { "src": "^/user/?$", "dest": "/user/login.php" },
+    { "src": "^/user/?$", "dest": "/user/index.php" },
     { "src": "^/admin/?$", "dest": "/admin/index.php" },
     { "src": "^/author/?$", "dest": "/author/index.php" },
     { "src": "^/$", "dest": "/index.php" }
