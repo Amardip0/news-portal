@@ -195,6 +195,28 @@ if (!function_exists('nh_render_seo_meta')) {
         $lines[] = '<meta name="twitter:description" content="' . nh_seo_esc($description) . '">';
         $lines[] = '<meta name="twitter:image" content="' . nh_seo_esc($imageUrl) . '">';
 
-        return "    " . implode("\n    ", $lines) . "\n";
+        return "    " . implode("\n    ", $lines) . "\n" . nh_render_vercel_analytics();
+    }
+}
+
+if (!function_exists('nh_render_vercel_analytics')) {
+    /**
+     * Render official Vercel Web Analytics snippet once per page when deployed on Vercel.
+     */
+    function nh_render_vercel_analytics(): string
+    {
+        if (defined('NH_VERCEL_ANALYTICS_RENDERED')) {
+            return '';
+        }
+        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+        $isVercel = ((string)(getenv('VERCEL') ?: '') !== '') || (strpos($host, 'vercel.app') !== false);
+        if (!$isVercel) {
+            return '';
+        }
+        define('NH_VERCEL_ANALYTICS_RENDERED', true);
+        return "    <script>\n"
+            . "        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };\n"
+            . "    </script>\n"
+            . "    <script defer src=\"/_vercel/insights/script.js\"></script>\n";
     }
 }

@@ -20,6 +20,6 @@
     { "src": "^/admin/?$", "dest": "/admin/index.php" },
     { "src": "^/author/?$", "dest": "/author/index.php" },
     { "src": "^/$", "dest": "/index.php" },
-    { "src": "^/([^.]+)$", "status": 404, "dest": "/error.php?code=404" }
+    { "src": "^/([^_.][^.]*)$", "status": 404, "dest": "/error.php?code=404" }
   ]
 }

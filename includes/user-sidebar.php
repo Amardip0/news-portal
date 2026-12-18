@@ -73,6 +73,9 @@ $nhPageTitles = [
 $nhHeaderTitle = $userPageTitle ?? ($nhPageTitles[$nhCurrentPage][0] ?? 'My Account');
 $nhHeaderSubtitle = $userPageSubtitle ?? ($nhPageTitles[$nhCurrentPage][1] ?? 'Your NewsHub account workspace');
 include_once __DIR__ . '/theme-motion.php';
+if (function_exists('nh_render_vercel_analytics')) {
+    echo nh_render_vercel_analytics();
+}
 ?>
 <!-- Mobile Overlay -->
 <div class="nh-user-overlay" id="nhUserOverlay"></div>
