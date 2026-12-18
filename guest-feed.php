@@ -4,7 +4,11 @@ require_once __DIR__ . '/config/database.php';
 $is_ajax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
     strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 $has_client_state_cookie = !empty($_COOKIE[session_name()]) || !empty($_COOKIE['nh_guest_tid']);
-$is_public_cacheable_get = ($_SERVER['REQUEST_METHOD'] === 'GET' && !$is_ajax && !$has_client_state_cookie);
+$is_public_cacheable_get = (
+    in_array(strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD'], true)
+    && !$is_ajax
+    && !$has_client_state_cookie
+);
 
 if ($is_public_cacheable_get) {
     // Serve cacheable public news listing without Set-Cookie or private session CSRF tokens
