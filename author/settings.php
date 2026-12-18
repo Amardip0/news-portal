@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Check if author is logged in and active/approved
 $authorRow = require_author_auth($conn, 'login.php');
@@ -523,13 +523,13 @@ $author = $author_query->get_result()->fetch_assoc();
                                 <label class="form-label fw-medium mb-2">Who can see your profile?</label>
                                 <select class="form-select" name="profile_visibility" id="profileVisibility">
                                     <option value="public" <?php echo ($author['profile_visibility'] ?? 'public') == 'public' ? 'selected' : ''; ?>>
-                                        🌍 Public (Everyone can see your profile)
+                                        ðŸŒ Public (Everyone can see your profile)
                                     </option>
                                     <option value="registered" <?php echo ($author['profile_visibility'] ?? 'public') == 'registered' ? 'selected' : ''; ?>>
-                                        👥 Registered Users Only
+                                        ðŸ‘¥ Registered Users Only
                                     </option>
                                     <option value="private" <?php echo ($author['profile_visibility'] ?? 'public') == 'private' ? 'selected' : ''; ?>>
-                                        🔒 Private (Only you can see your profile)
+                                        ðŸ”’ Private (Only you can see your profile)
                                     </option>
                                 </select>
                                 <small class="text-muted mt-1 d-block" id="visibilityDescription">

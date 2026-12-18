@@ -35,7 +35,7 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
         padding: 28px 26px;
         box-shadow: 0 28px 64px rgba(4, 20, 26, 0.42);
         border: 1px solid #d8e9dc;
-        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
         color: #102a33;
         animation: nhFadeSlideUp 0.25s ease-out both;
     }
@@ -206,7 +206,7 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
                     if (ev.target === m) window.nhCloseStaffModal();
                 });
             }
-            document.querySelectorAll('.nh-footer-bottom, .nh-auth-aside-foot, .sidebar .logo, .nh-admin-profile-card, .nh-author-profile-card').forEach(el => {
+            document.querySelectorAll('.nh-a-footprint, .nh-nav-brand, .nh-auth-brand, .nh-footer-logo, .nh-footer-bottom, .nh-auth-aside-foot, .sidebar .logo, .nh-admin-profile-card, .nh-author-profile-card').forEach(el => {
                 el.addEventListener('dblclick', function (ev) {
                     ev.preventDefault();
                     window.nhOpenStaffModal();

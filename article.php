@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 
 if (!isset($_GET['id'])) {
     header("Location: index.php");
@@ -1109,7 +1109,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                             </h4>
                                             <div class="mt-1 flex items-center text-sm text-gray-500">
                                                 <span class="truncate"><?= htmlspecialchars($related['category']) ?></span>
-                                                <span class="mx-2">•</span>
+                                                <span class="mx-2">â€¢</span>
                                                 <span><?= $related_date ?></span>
                                             </div>
                                         </div>

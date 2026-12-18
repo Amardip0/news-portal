@@ -1,11 +1,9 @@
 <?php
 // privacy.php - News Portal Privacy Policy Page
+require_once 'config/database.php';
 session_start();
 $page_title = "Privacy Policy - Our News Portal";
 $current_page = "privacy";
-
-// Include database connection if needed
-// require_once 'config/database.php';
 ?>
 
 <!DOCTYPE html>

@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Check if user is admin and verify active DB status
 $admin_data = require_admin_auth($conn, 'login.php');
@@ -225,6 +225,28 @@ if (isset($_GET['delete_user'])) {
         }
     }
 }
+
+// Handle Verify Reader Email (CSRF protected)
+if (isset($_GET['verify_user'])) {
+    if (!verify_csrf($_GET['csrf'] ?? '')) {
+        $error = "Security check failed. Please refresh and try again.";
+    } else {
+        ensure_user_auth_columns($conn);
+        $id = intval($_GET['verify_user']);
+        if ($id > 0) {
+            $stmt = $conn->prepare("UPDATE users SET email_verified = 1, otp_code = NULL, otp_expire = NULL WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            if ($stmt->execute()) {
+                $message = "User email marked as verified!";
+            } else {
+                $error = "Error verifying user: " . $conn->error;
+            }
+            $stmt->close();
+        }
+    }
+}
+
+ensure_user_auth_columns($conn);
 
 // Fetch all admins
 $admins_query = "SELECT * FROM admin ORDER BY is_main_admin DESC, FIELD(role, 'superadmin', 'admin', 'moderator', 'editor'), id DESC";
@@ -1238,13 +1260,14 @@ $stats = [
             <div class="table-header">
                 <h3><i class="fas fa-list"></i> User List</h3>
                 <form method="GET" class="search-form">
+                    <input type="hidden" name="tab" value="users">
                     <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" 
                            placeholder="Search users by name or email..." class="form-control">
                     <button type="submit" class="btn-action" style="background: var(--forest-primary); color: white;">
                         <i class="fas fa-search"></i>
                     </button>
                     <?php if($search): ?>
-                        <a href="?" class="btn-action" style="background: var(--danger); color: white;">
+                        <a href="?tab=users" class="btn-action" style="background: var(--danger); color: white;">
                             <i class="fas fa-times"></i> Clear
                         </a>
                     <?php endif; ?>
@@ -1257,13 +1280,17 @@ $stats = [
                         <thead>
                             <tr>
                                 <th>User</th>
-                                <th>Email</th>
+                                <th>Email &amp; Verification</th>
                                 <th>Joined</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php while($user = $users_result->fetch_assoc()): ?>
+                            <?php while($user = $users_result->fetch_assoc()):
+                                $isVerified = ((int)($user['email_verified'] ?? 0) === 1);
+                                $isGoogleUser = ((string)($user['auth_provider'] ?? '') === 'google' || !empty($user['google_id']));
+                                $isGhUser = ((string)($user['auth_provider'] ?? '') === 'github' || !empty($user['github_id']));
+                            ?>
                             <tr>
                                 <td>
                                     <div style="display: flex; align-items: center; gap: 12px;">
@@ -1280,7 +1307,30 @@ $stats = [
                                         </div>
                                     </div>
                                 </td>
-                                <td><?= htmlspecialchars($user['email']) ?></td>
+                                <td>
+                                    <div style="margin-bottom:4px;"><?= htmlspecialchars($user['email']) ?></div>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                        <?php if ($isVerified): ?>
+                                            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">
+                                                <i class="fas fa-check-circle"></i> Verified
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">
+                                                <i class="fas fa-clock"></i> Unverified
+                                            </span>
+                                        <?php endif; ?>
+                                        <?php if ($isGoogleUser): ?>
+                                            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#e0f2fe;color:#075985;">
+                                                <i class="fab fa-google"></i> Google
+                                            </span>
+                                        <?php endif; ?>
+                                        <?php if ($isGhUser): ?>
+                                            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#f3f4f6;color:#111827;">
+                                                <i class="fab fa-github"></i> GitHub
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
                                 <td>
                                     <div style="font-size: 13px;">
                                         <?= date('M d, Y', strtotime($user['created_at'])) ?>
@@ -1291,13 +1341,20 @@ $stats = [
                                 </td>
                                 <td>
                                     <div class="action-buttons">
+                                        <?php if (!$isVerified): ?>
+                                            <a href="?tab=users&verify_user=<?= $user['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>"
+                                               class="btn-action" style="background: var(--success); color: white;"
+                                               title="Mark Email Verified">
+                                                <i class="fas fa-check"></i> Verify
+                                            </a>
+                                        <?php endif; ?>
                                         <a href="user-details.php?id=<?= $user['id'] ?>" 
                                            class="btn-action btn-view" 
                                            title="View User Details">
                                             <i class="fas fa-eye"></i> View
                                         </a>
                                         <?php if($is_main_admin || $is_super_admin): ?>
-                                            <a href="?delete_user=<?= $user['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
+                                            <a href="?tab=users&delete_user=<?= $user['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" 
                                                class="btn-action btn-delete" 
                                                onclick="return confirm('Are you sure you want to delete user: <?= addslashes($user['name']) ?>?')">
                                                 <i class="fas fa-trash"></i> Delete
@@ -1552,8 +1609,13 @@ $stats = [
 
         // Initialize
         document.addEventListener('DOMContentLoaded', function() {
-            // Show active tab
-            document.getElementById('adminsTab').style.display = 'block';
+            const initialTab = <?= json_encode(($_GET['tab'] ?? '') === 'users' || $search !== '' ? 'users' : 'admins') ?>;
+            const tabBtns = document.querySelectorAll('.tab-btn');
+            if (initialTab === 'users') {
+                switchTab('users', tabBtns[1] || null);
+            } else {
+                switchTab('admins', tabBtns[0] || null);
+            }
             
             // Add keyboard shortcuts
             document.addEventListener('keydown', function(e) {

@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 $user = require_user_auth($conn, '../user/login.php', true);
 $user_id = (int)$user['id'];

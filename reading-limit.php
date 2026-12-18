@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 
 $guest_state = nh_guest_get_state($conn);
 $article_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -24,7 +24,7 @@ $pct = $guest_state['max'] > 0 ? min(100, round(($guest_state['count'] / $guest_
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Guest Article Limit Reached — NewsHub India</title>
+    <title>Guest Article Limit Reached â€” NewsHub India</title>
     <?php include __DIR__ . '/includes/auth-styles.php'; ?>
 </head>
 <body class="nh-auth-body">

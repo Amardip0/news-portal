@@ -305,7 +305,7 @@ if (!function_exists('handle_image_upload')) {
             $mime = $info['mime'] ?? '';
         }
 
-        if ($mime !== '' && !in_array($mime, $allowedExtMap[$ext], true)) {
+        if ($mime === '' || !in_array($mime, $allowedExtMap[$ext], true)) {
             return ['success' => false, 'filename' => '', 'error' => 'Uploaded file content does not match an image format.'];
         }
 
@@ -567,5 +567,80 @@ if (!function_exists('column_exists')) {
         $exists = $res && $res->num_rows > 0;
         $stmt->close();
         return $exists;
+    }
+}
+
+if (!function_exists('ensure_user_auth_columns')) {
+    /**
+     * Ensures Reader verification and Google OAuth columns exist on `users`.
+     */
+    function ensure_user_auth_columns($conn)
+    {
+        static $done = false;
+        if ($done || !($conn instanceof mysqli)) {
+            return;
+        }
+        $done = true;
+        if (!column_exists($conn, 'users', 'email_verified')) {
+            @$conn->query("ALTER TABLE users ADD COLUMN email_verified TINYINT(1) DEFAULT 0");
+        }
+        if (!column_exists($conn, 'users', 'auth_provider')) {
+            @$conn->query("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'");
+        }
+        if (!column_exists($conn, 'users', 'google_id')) {
+            @$conn->query("ALTER TABLE users ADD COLUMN google_id VARCHAR(128) DEFAULT NULL");
+            @$conn->query("ALTER TABLE users ADD INDEX idx_users_google_id (google_id)");
+        }
+        if (!column_exists($conn, 'users', 'github_id')) {
+            @$conn->query("ALTER TABLE users ADD COLUMN github_id VARCHAR(128) DEFAULT NULL");
+            @$conn->query("ALTER TABLE users ADD INDEX idx_users_github_id (github_id)");
+        }
+        if (!column_exists($conn, 'users', 'has_local_password')) {
+            @$conn->query("ALTER TABLE users ADD COLUMN has_local_password TINYINT(1) NOT NULL DEFAULT 1");
+        }
+    }
+}
+
+if (!function_exists('nh_complete_reader_login')) {
+    /**
+     * Finalizes a verified Reader session and records audit entry in `login_history`.
+     */
+    function nh_complete_reader_login($conn, array $user)
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = (int)$user['id'];
+        $_SESSION['user_name'] = (string)$user['name'];
+        $_SESSION['user_email'] = (string)$user['email'];
+        $_SESSION['user_role'] = $user['role'] ?? 'user';
+        $_SESSION['profile_pic'] = $user['profile_picture'] ?? 'default_avatar.jpg';
+        unset($_SESSION['pending_verify_email'], $_SESSION['verify_email_attempts'], $_SESSION['verify_resend_after']);
+
+        $ip_address = function_exists('get_client_ip') ? get_client_ip() : ($_SERVER['REMOTE_ADDR'] ?? '');
+        $user_agent = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+        $location = ($ip_address === '127.0.0.1' || $ip_address === '::1') ? 'Local' : ($ip_address ?: 'Unknown');
+
+        if ($conn instanceof mysqli) {
+            if ($history_stmt = $conn->prepare("
+                INSERT INTO login_history (user_id, ip_address, user_agent, location, status)
+                VALUES (?, ?, ?, ?, 'success')
+            ")) {
+                $uid = (int)$user['id'];
+                $history_stmt->bind_param('isss', $uid, $ip_address, $user_agent, $location);
+                if ($history_stmt->execute()) {
+                    $_SESSION['current_login_id'] = $history_stmt->insert_id;
+                }
+                $history_stmt->close();
+            }
+
+            if ($update_login = $conn->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")) {
+                $uid = (int)$user['id'];
+                $update_login->bind_param('i', $uid);
+                $update_login->execute();
+                $update_login->close();
+            }
+        }
     }
 }

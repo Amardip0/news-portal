@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 $authorRow = require_author_auth($conn, '../author/login.php', true);
 $author_id = (int)$authorRow['id'];

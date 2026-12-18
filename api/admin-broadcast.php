@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, '../admin/login.php', true);
@@ -49,7 +49,7 @@ if (!function_exists('ensure_admin_broadcasts_table')) {
                 [
                     'Breaking News Assignment',
                     'author',
-                    'Urgent Story Assignment — Breaking Desk',
+                    'Urgent Story Assignment â€” Breaking Desk',
                     "Hi {name},\n\nWe have an urgent developing story on the NewsHub Breaking Desk. Please prepare and submit your verified draft (minimum 300 words with reliable sources and cover image) at your earliest convenience today.\n\nIf you need desk support, reply to editorial@newshub.in or call +91 22 4890 1201.\n\nRegards,\nNewsHub Editorial Desk"
                 ],
                 [
@@ -68,12 +68,12 @@ if (!function_exists('ensure_admin_broadcasts_table')) {
                     'Author Onboarding Welcome',
                     'author',
                     'Welcome to NewsHub India Author Studio',
-                    "Hi {name},\n\nWelcome aboard as a verified contributor at NewsHub India!\n\nYou can draft stories anytime from Author Studio -> Write Article. All submissions go through a quick editorial verification before going live.\n\nDesk Hours: Mon–Sat, 9:00 AM – 7:00 PM IST\nSupport: editorial@newshub.in | +91 22 4890 1201\n\nHappy reporting!"
+                    "Hi {name},\n\nWelcome aboard as a verified contributor at NewsHub India!\n\nYou can draft stories anytime from Author Studio -> Write Article. All submissions go through a quick editorial verification before going live.\n\nDesk Hours: Monâ€“Sat, 9:00 AM â€“ 7:00 PM IST\nSupport: editorial@newshub.in | +91 22 4890 1201\n\nHappy reporting!"
                 ],
                 [
                     'Monthly Editorial Briefing',
                     'author',
-                    'Monthly Newsroom Sync — Schedule Notice',
+                    'Monthly Newsroom Sync â€” Schedule Notice',
                     "Hi {name},\n\nOur monthly editorial planning briefing is scheduled for this Saturday at 11:00 AM IST. We will cover upcoming beat priorities, fact-checking standards, and top-performing topic insights.\n\nPlease share any story pitches you would like reviewed by Friday evening.\n\nRegards,\nManaging Editor, NewsHub India"
                 ],
                 [
@@ -399,7 +399,7 @@ if ($send_email) {
         $meta['Sent'] = date('M d, Y h:i A') . ' IST';
 
         $html = nh_build_branded_email_html([
-            'badge'     => $targetCat !== '' ? "Topic & Event Alert • {$targetCat}" : 'NewsHub Official Alert & Event',
+            'badge'     => $targetCat !== '' ? "Topic & Event Alert â€¢ {$targetCat}" : 'NewsHub Official Alert & Event',
             'headline'  => $pTitle,
             'greeting'  => "Hello {$toName},",
             'body_html' => nl2br(e($pMsg)),

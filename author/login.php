@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Hide Author Portal behind stealth key & block logged-in regular readers
 enforce_author_portal_access(true, false);
@@ -93,10 +93,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Author Studio Sign In — NewsHub India</title>
+    <title>Author Studio Sign In â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-author">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">

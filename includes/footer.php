@@ -65,7 +65,10 @@ $footer_categories = ['World', 'Business', 'Technology', 'Health', 'Sports', 'En
 
         <div class="nh-footer-bottom">
             <span>&copy; <?= $current_year ?> News Hub. All rights reserved.</span>
-            <span>Crafted for verified reading &amp; journalism</span>
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+                Crafted for verified reading &amp; journalism
+                <span class="nh-a-footprint" title="NewsHub Edition">A</span>
+            </span>
         </div>
     </div>
 </footer>

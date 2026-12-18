@@ -1,7 +1,7 @@
 <?php
 // schema-viewer.php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 $adminRow = require_admin_auth($conn, '../admin/login.php', false, true);
 
@@ -460,7 +460,7 @@ if (($_GET['ajax'] ?? '') === 'table_sql') {
                             <div>
                                 <h3 class="text-xl font-bold"><?= $table_name ?></h3>
                                 <p class="text-white/80 text-sm">
-                                    <?= $column_count ?> columns • <?= number_format($row_count) ?> records
+                                    <?= $column_count ?> columns â€¢ <?= number_format($row_count) ?> records
                                 </p>
                             </div>
                         </div>
@@ -874,4 +874,3 @@ if (($_GET['ajax'] ?? '') === 'table_sql') {
     </div>
 </body>
 </html>
-<?php $conn->close(); ?>

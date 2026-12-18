@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 if (!isset($_SESSION['otp_verified']) || !isset($_SESSION['reset_email'])) {
     header("Location: forgot-password.php");
@@ -8,8 +8,8 @@ if (!isset($_SESSION['otp_verified']) || !isset($_SESSION['reset_email'])) {
 }
 
 if (isset($_SESSION['otp_verified_time']) && (time() - $_SESSION['otp_verified_time'] > 600)) {
-    session_unset();
-    session_destroy();
+    $_SESSION = [];
+    session_regenerate_id(true);
     header("Location: forgot-password.php?expired=1");
     exit;
 }
@@ -44,14 +44,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($errors)) {
+            ensure_user_auth_columns($conn);
             $hashed_password = password_hash($password, PASSWORD_DEFAULT);
-            $stmt = $conn->prepare("UPDATE users SET password = ?, otp_code = NULL, otp_expire = NULL WHERE email = ?");
+            $stmt = $conn->prepare("UPDATE users SET password = ?, has_local_password = 1, email_verified = 1, otp_code = NULL, otp_expire = NULL WHERE email = ?");
             $stmt->bind_param("ss", $hashed_password, $email);
 
             if ($stmt->execute()) {
                 $_SESSION = [];
-                session_destroy();
-                session_start();
+                session_regenerate_id(true);
                 $_SESSION['reset_success'] = "Password changed successfully! You can now login with your new password.";
                 header("Location: login.php");
                 exit;
@@ -66,17 +66,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reset Password — NewsHub India</title>
+    <title>Reset Password â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-reader">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">

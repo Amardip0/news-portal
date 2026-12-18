@@ -41,7 +41,7 @@ include_once __DIR__ . '/theme-motion.php';
     <div class="nh-admin-brand">
         <a href="<?= e(app_url('admin/dashboard.php')) ?>" class="nh-admin-brand-link">
             <div class="nh-admin-logo-badge">
-                <i class="fas fa-leaf"></i>
+                <i class="fas fa-shield-halved"></i>
             </div>
             <div class="nh-admin-brand-text">
                 <span class="nh-admin-title">NewsHub</span>
@@ -191,8 +191,20 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     body {
-        background-color: var(--nh-forest-bg) !important;
+        background-color: #f3f5f8 !important;
         overflow-x: hidden;
+    }
+
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #d97706 0%, #f59e0b 50%, #fbbf24 100%);
+        z-index: 2100;
+        pointer-events: none;
     }
 
     .main-content,
@@ -246,14 +258,32 @@ include_once __DIR__ . '/theme-motion.php';
         left: 0;
         bottom: 0;
         width: var(--nh-admin-sidebar-w);
-        background: linear-gradient(180deg, #0a2f3a 0%, #134E5E 58%, #165b69 100%);
+        background: linear-gradient(180deg, #0b1623 0%, #102334 55%, #163046 100%);
         color: #ffffff;
         display: flex;
         flex-direction: column;
         z-index: 1050;
-        box-shadow: 6px 0 28px rgba(10, 47, 58, 0.22);
+        box-shadow: 6px 0 28px rgba(11, 22, 35, 0.34);
+        border-right: 1px solid rgba(251, 191, 36, 0.16);
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .nh-admin-mode-strip {
+        margin: 12px 14px 2px;
+        padding: 7px 11px;
+        border-radius: 9px;
+        background: linear-gradient(90deg, rgba(245, 158, 11, 0.22), rgba(251, 191, 36, 0.08));
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        color: #fbbf24;
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.11em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        text-transform: uppercase;
     }
 
     .nh-admin-brand {
@@ -276,13 +306,13 @@ include_once __DIR__ . '/theme-motion.php';
         width: 42px;
         height: 42px;
         border-radius: 12px;
-        background: linear-gradient(135deg, #71B280, #9CCB86);
-        color: #0a2f3a;
+        background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        color: #0b1623;
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: 1.2rem;
-        box-shadow: 0 6px 16px rgba(113, 178, 128, 0.35);
+        box-shadow: 0 6px 16px rgba(245, 158, 11, 0.38);
     }
 
     .nh-admin-brand-text {
@@ -302,8 +332,8 @@ include_once __DIR__ . '/theme-motion.php';
         font-size: 0.72rem;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: #9CCB86;
-        font-weight: 600;
+        color: #fbbf24;
+        font-weight: 700;
         margin-top: 2px;
     }
 
@@ -319,11 +349,11 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-admin-profile-chip {
-        margin: 14px 14px 6px;
+        margin: 10px 14px 6px;
         padding: 11px 12px;
         border-radius: 12px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(156, 203, 134, 0.22);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(251, 191, 36, 0.24);
         display: flex;
         align-items: center;
         gap: 10px;
@@ -333,8 +363,8 @@ include_once __DIR__ . '/theme-motion.php';
         width: 36px;
         height: 36px;
         border-radius: 10px;
-        background: linear-gradient(135deg, #71B280, #9CCB86);
-        color: #0a2f3a;
+        background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        color: #0b1623;
         font-weight: 800;
         display: flex;
         align-items: center;
@@ -361,15 +391,15 @@ include_once __DIR__ . '/theme-motion.php';
         align-items: center;
         gap: 6px;
         font-size: 0.75rem;
-        color: #b7e4c7;
+        color: #fde68a;
     }
 
     .nh-status-dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #9CCB86;
-        box-shadow: 0 0 8px #9CCB86;
+        background: #fbbf24;
+        box-shadow: 0 0 8px #fbbf24;
     }
 
     .nh-admin-nav {
@@ -420,11 +450,11 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-nav-link.active {
-        background: linear-gradient(90deg, rgba(113, 178, 128, 0.28) 0%, rgba(156, 203, 134, 0.14) 100%);
+        background: linear-gradient(90deg, rgba(245, 158, 11, 0.24) 0%, rgba(251, 191, 36, 0.09) 100%);
         color: #ffffff !important;
         font-weight: 600;
-        border-left-color: #9CCB86;
-        box-shadow: inset 0 0 0 1px rgba(156, 203, 134, 0.25);
+        border-left-color: #fbbf24;
+        box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.28);
     }
 
     .nh-nav-icon {
@@ -436,13 +466,13 @@ include_once __DIR__ . '/theme-motion.php';
         align-items: center;
         justify-content: center;
         font-size: 0.85rem;
-        color: #9CCB86;
+        color: #fbbf24;
         flex-shrink: 0;
     }
 
     .nh-nav-link.active .nh-nav-icon {
-        background: #9CCB86;
-        color: #0a2f3a;
+        background: #fbbf24;
+        color: #0b1623;
     }
 
     .nh-nav-text {
@@ -453,8 +483,8 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-nav-badge {
-        background: #9CCB86;
-        color: #0a2f3a;
+        background: #f59e0b;
+        color: #0b1623;
         font-size: 0.72rem;
         font-weight: 800;
         padding: 2px 8px;
@@ -464,7 +494,7 @@ include_once __DIR__ . '/theme-motion.php';
     .nh-admin-footer {
         padding: 12px 14px 16px;
         border-top: 1px solid rgba(255, 255, 255, 0.1);
-        background: rgba(10, 47, 58, 0.45);
+        background: rgba(11, 22, 35, 0.65);
     }
 
     .nh-admin-logout-btn {
@@ -499,7 +529,7 @@ include_once __DIR__ . '/theme-motion.php';
         height: 44px;
         border-radius: 11px;
         border: none;
-        background: linear-gradient(135deg, #134E5E, #71B280);
+        background: linear-gradient(135deg, #0b1623, #d97706);
         color: #ffffff;
         font-size: 1.1rem;
         cursor: pointer;
@@ -596,7 +626,7 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-btn-confirm {
-        background: linear-gradient(135deg, #134E5E, #71B280);
+        background: linear-gradient(135deg, #0b1623, #d97706);
         color: #ffffff;
         border: none;
     }

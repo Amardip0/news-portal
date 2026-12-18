@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -8,10 +8,11 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int)$_SESSION['user_id'];
+ensure_user_auth_columns($conn);
 $message = '';
 $error = '';
 
-$stmt = $conn->prepare("SELECT id, name, email, password FROM users WHERE id = ?");
+$stmt = $conn->prepare("SELECT id, name, email, password, auth_provider, has_local_password FROM users WHERE id = ?");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $user = $stmt->get_result()->fetch_assoc();
@@ -21,6 +22,8 @@ if (!$user) {
     exit();
 }
 
+$needsPasswordSetup = ((int)($user['has_local_password'] ?? 1) === 0);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
     if (!verify_csrf()) {
         $error = "Security check failed. Please refresh and try again.";
@@ -29,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
         $new_password = $_POST['new_password'] ?? '';
         $confirm_password = $_POST['confirm_password'] ?? '';
 
-        if (!password_verify($current_password, $user['password'])) {
+        if (!$needsPasswordSetup && !password_verify($current_password, $user['password'])) {
             $error = "Current password is incorrect!";
         } elseif (strlen($new_password) < 8) {
             $error = "New password must be at least 8 characters long!";
@@ -41,15 +44,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
             $error = "New password must contain at least one number!";
         } elseif ($new_password !== $confirm_password) {
             $error = "New password and confirmation password do not match!";
-        } elseif (password_verify($new_password, $user['password'])) {
+        } elseif (!$needsPasswordSetup && password_verify($new_password, $user['password'])) {
             $error = "New password must be different from current password!";
         } else {
             $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-            $update_stmt = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
+            $update_stmt = $conn->prepare("UPDATE users SET password = ?, has_local_password = 1 WHERE id = ?");
             $update_stmt->bind_param("si", $hashed_password, $user_id);
 
             if ($update_stmt->execute()) {
-                $message = "Password changed successfully!";
+                $message = $needsPasswordSetup
+                    ? "Password set for Email Login! You can now sign in with Email & Password or OAuth."
+                    : "Password changed successfully!";
+                $needsPasswordSetup = false;
+                $user['has_local_password'] = 1;
+                $user['password'] = $hashed_password;
                 $_POST = [];
             } else {
                 $error = "Error updating password. Please try again.";
@@ -728,13 +736,20 @@ function safeDisplay($data) {
             <div class="col-md-8">
                 <div class="form-container">
                     <h3 class="section-title">
-                        <i class="fas fa-shield-alt me-2"></i>Password Security
+                        <i class="fas fa-shield-alt me-2"></i><?= $needsPasswordSetup ? 'Set Password for Email Login' : 'Password Security' ?>
                     </h3>
+                    <?php if ($needsPasswordSetup): ?>
+                        <div class="alert alert-info mb-4">
+                            <i class="fas fa-circle-info me-2"></i>
+                            You signed in using <?= e(ucfirst((string)($user['auth_provider'] ?? 'OAuth'))) ?>. Create a password below to also log in with Email &amp; Password.
+                        </div>
+                    <?php endif; ?>
                     
                     <form method="POST" action="" id="passwordForm">
                         <?= csrf_field() ?>
                         <input type="hidden" name="change_password" value="1">
                         
+                        <?php if (!$needsPasswordSetup): ?>
                         <div class="form-group">
                             <label for="current_password" class="form-label">
                                 <i class="fas fa-key"></i> Current Password
@@ -752,6 +767,7 @@ function safeDisplay($data) {
                                 </button>
                             </div>
                         </div>
+                        <?php endif; ?>
 
                         <div class="form-group">
                             <label for="new_password" class="form-label">

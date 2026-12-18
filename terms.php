@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -157,7 +157,7 @@ require_once __DIR__ . '/config/database.php';
         }
 
         .feature-list li::before {
-            content: '•';
+            content: 'â€¢';
             position: absolute;
             left: 0;
             width: 24px;

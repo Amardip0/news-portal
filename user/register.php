@@ -1,8 +1,12 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 
+require_once __DIR__ . '/../config/google_oauth.php';
+
+ensure_user_auth_columns($conn);
+$googleCfg = nh_google_oauth_config();
 $error = '';
 $success = '';
 $redirect_to = safe_redirect_target($_GET['redirect'] ?? ($_POST['redirect'] ?? ''), '');
@@ -36,25 +40,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($res->num_rows > 0) {
                 $error = "Email already registered.";
             } else {
+                ensure_user_auth_columns($conn);
                 $hashed_password = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $conn->prepare("INSERT INTO users (name, email, password) VALUES (?, ?, ?)");
+                $stmt = $conn->prepare("INSERT INTO users (name, email, password, email_verified, auth_provider) VALUES (?, ?, ?, 0, 'local')");
                 $stmt->bind_param("sss", $full_name, $email, $hashed_password);
 
                 if ($stmt->execute()) {
-                    $welcomeBody = "
-                        <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
-                            <div style='background: linear-gradient(135deg, #134E5E 0%, #71B280 100%); padding: 24px; text-align: center; border-radius: 10px 10px 0 0;'>
-                                <h1 style='color: white; margin: 0;'>Welcome to NewsHub</h1>
-                            </div>
-                            <div style='padding: 24px; background: #f9fafb; border: 1px solid #e5e7eb;'>
-                                <p>Hello <strong>" . e($full_name) . "</strong>,</p>
-                                <p>Your NewsHub reader account has been created successfully. You can now bookmark articles, rate stories, join discussions, and manage your reading preferences.</p>
-                            </div>
-                        </div>";
-                    send_app_email($email, $full_name, 'Welcome to NewsHub!', $welcomeBody);
-                    $loginUrl = 'login.php' . ($redirect_to !== '' ? '?redirect=' . urlencode($redirect_to) : '');
-                    $success = "Registration successful. You can now <a href='" . e($loginUrl) . "' style='color:#134E5E;font-weight:700;text-decoration:underline;'>login</a>.";
+                    $newUserId = (int)$stmt->insert_id;
+                    $stmt->close();
+
+                    $_SESSION['pending_verify_email'] = $email;
+                    $_SESSION['verify_resend_after'] = time() + 60;
+                    $verifyMail = nh_issue_user_email_verification($conn, $newUserId, $email, $full_name, $redirect_to);
+                    $notice = !empty($verifyMail['mail_sent']) ? 'registered' : 'mail_delayed';
+                    $verifyRedirect = 'verify-email.php?notice=' . $notice
+                        . ($redirect_to !== '' && $redirect_to !== 'index.php' ? '&redirect=' . rawurlencode($redirect_to) : '');
+                    header('Location: ' . $verifyRedirect);
+                    exit;
                 } else {
+                    $stmt->close();
                     $error = "Error registering user.";
                 }
             }
@@ -67,10 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create Account — NewsHub India</title>
+    <title>Create Account â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-reader">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">
@@ -94,7 +98,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <div class="nh-auth-aside-foot">
-                &copy; <?= date('Y') ?> NewsHub India &bull; Free Reader Membership
+                &copy; <?= date('Y') ?> NewsHub India &bull; Free Digital Membership
+                <span class="nh-a-footprint" title="NewsHub Edition">A</span>
             </div>
         </aside>
 
@@ -187,6 +192,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </button>
             </form>
 
+            <div class="nh-divider">or sign up with</div>
+            <?= nh_render_google_auth_button($redirect_to, '8px') ?>
+
             <div class="nh-auth-links">
                 <a href="../index.php"><i class="fas fa-home"></i> Home Feed</a>
                 <a href="../guest-feed.php"><i class="fas fa-book-open"></i> Browse as Guest</a>
@@ -261,5 +269,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Creating Account...</span>';
         });
     </script>
+    <?php include_once __DIR__ . '/../includes/staff-shortcut.php'; ?>
 </body>
 </html>

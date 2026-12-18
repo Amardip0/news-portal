@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Admin authentication check
 $adminRow = require_admin_auth($conn, 'login.php', isset($_GET['api']) || isset($_GET['id']));
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_portal_keys'])
         if (!$pRow || !password_verify($confirmPwd, (string)$pRow['password'])) {
             $portalKeyError = 'Incorrect administrator password. Keys were not changed.';
         } elseif (!preg_match('/^[A-Za-z0-9_-]{6,48}$/', $newAdminKey) || !preg_match('/^[A-Za-z0-9_-]{6,48}$/', $newAuthorKey)) {
-            $portalKeyError = 'Each portal key must be 6–48 characters (letters, numbers, "-" or "_").';
+            $portalKeyError = 'Each portal key must be 6â€“48 characters (letters, numbers, "-" or "_").';
         } elseif ($newAdminKey === $newAuthorKey) {
             $portalKeyError = 'Admin Portal Key and Author Portal Key must be different.';
         } elseif (nh_save_portal_keys($conn, $newAdminKey, $newAuthorKey, $adminId)) {
@@ -223,7 +223,7 @@ if ($is_api) {
                                 </div>
 
                                 <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                    <span class="text-xs text-gray-500">Allowed: 6–48 characters (<code>A-Z</code>, <code>0-9</code>, <code>-</code>, <code>_</code>)</span>
+                                    <span class="text-xs text-gray-500">Allowed: 6â€“48 characters (<code>A-Z</code>, <code>0-9</code>, <code>-</code>, <code>_</code>)</span>
                                     <button type="submit" name="update_portal_keys"
                                             class="px-5 py-2.5 rounded-lg bg-gradient-to-r from-[#134E5E] to-[#2E8B57] text-white text-sm font-semibold hover:opacity-95 transition">
                                         <i class="fas fa-save mr-1.5"></i> Save Portal Keys

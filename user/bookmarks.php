@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // AJAX request handle
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -1517,10 +1517,10 @@ $estimated_time = ceil(($reading_stats['total_words'] ?? 0) / 200);
             cards.forEach(card => {
                 bookmarks.push({
                     title: card.querySelector('.card-title a').textContent.trim(),
-                    category: card.querySelector('.card-category').textContent.replace('📁', '').trim(),
+                    category: card.querySelector('.card-category').textContent.replace('ðŸ“', '').trim(),
                     author: card.querySelector('.author-info h4').textContent.trim(),
                     date: card.querySelector('.author-info p').textContent.trim(),
-                    savedDate: card.querySelector('.card-badge').textContent.replace('📌 Saved', '').trim()
+                    savedDate: card.querySelector('.card-badge').textContent.replace('ðŸ“Œ Saved', '').trim()
                 });
             });
             
@@ -1543,13 +1543,13 @@ $estimated_time = ceil(($reading_stats['total_words'] ?? 0) / 200);
             const favorite = <?= json_encode($stats['favorite_category'] ?? 'None') ?>;
             
             const statsMessage = `
-                📊 Your Reading Analytics
+                ðŸ“Š Your Reading Analytics
                 
-                • Total Articles: ${total}
-                • Categories: ${categories}
-                • Reading Time: ${time} minutes
-                • Favorite Category: ${favorite}
-                • Collection Period: ${total > 0 ? 'Building knowledge' : 'Start saving!'}
+                â€¢ Total Articles: ${total}
+                â€¢ Categories: ${categories}
+                â€¢ Reading Time: ${time} minutes
+                â€¢ Favorite Category: ${favorite}
+                â€¢ Collection Period: ${total > 0 ? 'Building knowledge' : 'Start saving!'}
             `;
             
             showToast(statsMessage, 'info', 6000);

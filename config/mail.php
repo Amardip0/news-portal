@@ -327,3 +327,65 @@ if (!function_exists('nh_notify_users_for_published_news')) {
         return $summary;
     }
 }
+
+if (!function_exists('nh_issue_user_email_verification')) {
+    /**
+     * Generates a 6-digit email verification OTP (+15 min) and emails OTP + 1-click verification link.
+     */
+    function nh_issue_user_email_verification($conn, $userId, $email, $name, $redirectTo = 'index.php')
+    {
+        $userId = (int)$userId;
+        $email = trim((string)$email);
+        $name = trim((string)$name) ?: 'Reader';
+        if (!($conn instanceof mysqli) || $userId <= 0 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['success' => false, 'mail_sent' => false, 'mail_error' => 'Invalid recipient'];
+        }
+
+        $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = date('Y-m-d H:i:s', time() + 900);
+
+        $stmt = $conn->prepare("UPDATE users SET otp_code = ?, otp_expire = ? WHERE id = ?");
+        if (!$stmt) {
+            return ['success' => false, 'mail_sent' => false, 'mail_error' => 'Could not prepare verification token'];
+        }
+        $stmt->bind_param('ssi', $otp, $expiresAt, $userId);
+        $saved = $stmt->execute();
+        $stmt->close();
+
+        if (!$saved) {
+            return ['success' => false, 'mail_sent' => false, 'mail_error' => 'Could not save verification code'];
+        }
+
+        $verifyQuery = 'user/verify-email.php?email=' . rawurlencode($email) . '&code=' . rawurlencode($otp);
+        if ($redirectTo !== '' && $redirectTo !== 'index.php') {
+            $verifyQuery .= '&redirect=' . rawurlencode($redirectTo);
+        }
+        $verifyUrl = app_full_url($verifyQuery);
+
+        $bodyHtml = 'Use the 6-digit verification code below to confirm your email address and activate your NewsHub Reader account:<br><br>'
+            . '<div style="display:inline-block;padding:12px 24px;background:#eef5f2;border:1.5px solid #134E5E;border-radius:10px;'
+            . 'font-size:26px;font-weight:800;letter-spacing:6px;color:#134E5E;font-family:monospace;">' . e($otp) . '</div>'
+            . '<br><br>This code expires in <strong>15 minutes</strong>. You can also verify immediately using the button below.';
+
+        $html = nh_build_branded_email_html([
+            'badge'     => 'Email Verification',
+            'headline'  => 'Verify Your NewsHub Reader Account',
+            'greeting'  => 'Hello ' . e($name) . ',',
+            'body_html' => $bodyHtml,
+            'meta'      => [
+                'Account' => $email,
+                'Expires' => '15 minutes',
+            ],
+            'cta_label' => 'Verify Email Now',
+            'cta_url'   => $verifyUrl,
+        ]);
+
+        $mailRes = send_app_email($email, $name, 'Verify Your Email — NewsHub India', $html);
+
+        return [
+            'success'    => true,
+            'mail_sent'  => !empty($mailRes['success']),
+            'mail_error' => (string)($mailRes['error'] ?? ''),
+        ];
+    }
+}

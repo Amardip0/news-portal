@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Block normal users/authors and require secret portal unlock before rendering Admin Login
 enforce_admin_portal_access(true, false);
@@ -77,10 +77,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>Admin Console Sign In — NewsHub India</title>
+    <title>Admin Console Sign In â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-admin">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">

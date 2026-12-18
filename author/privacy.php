@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 enforce_author_portal_access(false, false);
 ?>
 <!DOCTYPE html>

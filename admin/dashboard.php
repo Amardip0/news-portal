@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 $adminRow = require_admin_auth($conn, 'login.php', isset($_GET['ajax']));
 $admin_id = (int)$adminRow['id'];

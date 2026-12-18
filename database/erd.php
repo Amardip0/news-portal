@@ -1,7 +1,7 @@
 <?php
 // erd.php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 require_admin_auth($conn, '../admin/login.php', false, true);
 ?>
@@ -454,34 +454,34 @@ require_admin_auth($conn, '../admin/login.php', false, true);
                 <div class="space-y-4">
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">Users ↔ News</div>
+                            <div class="font-semibold text-gray-800">Users â†” News</div>
                             <span class="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">One-to-Many</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Each user can create multiple news articles</p>
                         <div class="text-xs text-gray-500">
-                            <code>news.author_id → users.id</code>
+                            <code>news.author_id â†’ users.id</code>
                         </div>
                     </div>
                     
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">News ↔ Comments</div>
+                            <div class="font-semibold text-gray-800">News â†” Comments</div>
                             <span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">One-to-Many</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Each news article can have multiple comments</p>
                         <div class="text-xs text-gray-500">
-                            <code>comments.news_id → news.id</code>
+                            <code>comments.news_id â†’ news.id</code>
                         </div>
                     </div>
                     
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">Users ↔ Bookmarks</div>
+                            <div class="font-semibold text-gray-800">Users â†” Bookmarks</div>
                             <span class="text-xs bg-[#e8f5e9] text-[#134E5E] px-2 py-1 rounded-full">One-to-Many</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Each user can bookmark multiple articles</p>
                         <div class="text-xs text-gray-500">
-                            <code>bookmarks.user_id → users.id</code>
+                            <code>bookmarks.user_id â†’ users.id</code>
                         </div>
                     </div>
                 </div>
@@ -496,34 +496,34 @@ require_admin_auth($conn, '../admin/login.php', false, true);
                 <div class="space-y-4">
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">Users ↔ Reading History</div>
+                            <div class="font-semibold text-gray-800">Users â†” Reading History</div>
                             <span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full">One-to-Many</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Track user reading history</p>
                         <div class="text-xs text-gray-500">
-                            <code>reading_history.user_id → users.id</code>
+                            <code>reading_history.user_id â†’ users.id</code>
                         </div>
                     </div>
                     
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">News ↔ Views</div>
+                            <div class="font-semibold text-gray-800">News â†” Views</div>
                             <span class="text-xs bg-[#e8f5e9] text-[#134E5E] px-2 py-1 rounded-full">One-to-Many</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Track article views by users</p>
                         <div class="text-xs text-gray-500">
-                            <code>views.news_id → news.id</code>
+                            <code>views.news_id â†’ news.id</code>
                         </div>
                     </div>
                     
                     <div class="rel-card hover-lift">
                         <div class="flex items-center justify-between mb-2">
-                            <div class="font-semibold text-gray-800">News ↔ Categories</div>
+                            <div class="font-semibold text-gray-800">News â†” Categories</div>
                             <span class="text-xs bg-pink-100 text-pink-800 px-2 py-1 rounded-full">Many-to-One</span>
                         </div>
                         <p class="text-sm text-gray-600 mb-2">Articles belong to categories</p>
                         <div class="text-xs text-gray-500">
-                            <code>news.category_id → categories.id</code>
+                            <code>news.category_id â†’ categories.id</code>
                         </div>
                     </div>
                 </div>
@@ -650,7 +650,7 @@ require_admin_auth($conn, '../admin/login.php', false, true);
                         Generated on <?= date('F j, Y \a\t h:i A') ?>
                     </div>
                     <div class="text-xs text-white/60">
-                        Diagram Version 1.0 • Auto-generated
+                        Diagram Version 1.0 â€¢ Auto-generated
                     </div>
                 </div>
             </div>

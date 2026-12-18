@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -9,6 +9,7 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = (int)$_SESSION['user_id'];
 ensure_user_preferences_columns($conn);
+ensure_user_auth_columns($conn);
 $message = '';
 $error = '';
 
@@ -52,6 +53,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = "Could not save preferences.";
         }
         $pStmt->close();
+    } elseif (isset($_POST['set_local_password'])) {
+        $newPw = (string)($_POST['new_local_password'] ?? '');
+        $confirmPw = (string)($_POST['confirm_local_password'] ?? '');
+        if (strlen($newPw) < 8 || !preg_match('/[A-Z]/', $newPw) || !preg_match('/[a-z]/', $newPw) || !preg_match('/[0-9]/', $newPw)) {
+            $error = "Password must be 8+ characters with at least 1 uppercase letter, 1 lowercase letter, and 1 number.";
+        } elseif ($newPw !== $confirmPw) {
+            $error = "Password and confirmation password do not match.";
+        } else {
+            $hashedPw = password_hash($newPw, PASSWORD_DEFAULT);
+            $pwStmt = $conn->prepare("UPDATE users SET password = ?, has_local_password = 1, updated_at = NOW() WHERE id = ?");
+            $pwStmt->bind_param("si", $hashedPw, $user_id);
+            if ($pwStmt->execute()) {
+                $message = "Password set for Email Login! You can now log in with Email & Password or OAuth.";
+                $stmt->execute();
+                $user = $stmt->get_result()->fetch_assoc();
+            } else {
+                $error = "Could not save your password. Please try again.";
+            }
+            $pwStmt->close();
+        }
     } else {
         $name = trim($_POST['name'] ?? '');
         $email = trim($_POST['email'] ?? '');
@@ -1446,13 +1467,44 @@ function getMembershipDuration($date)
                         <p class="text-muted mb-4">Manage your account security and privacy settings.</p>
 
                         <div class="row">
+                            <?php if ((int)($user['has_local_password'] ?? 1) === 0): ?>
+                            <div class="col-12 mb-4" id="set-email-password">
+                                <div class="security-card" style="cursor:default;border:1.5px solid #bae6fd;background:#f0f9ff;">
+                                    <h5>
+                                        <i class="fas fa-key"></i>
+                                        Set Password for Email Login
+                                    </h5>
+                                    <p class="mb-3">You signed in with <?= e(ucfirst((string)($user['auth_provider'] ?? 'OAuth'))) ?>. Add a password so you can also sign in directly using your Email &amp; Password.</p>
+                                    <form method="POST" action="#security-tab">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="set_local_password" value="1">
+                                        <div class="row g-3 align-items-end">
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" style="font-size:0.85rem;">New Password</label>
+                                                <input type="password" name="new_local_password" class="form-control" required minlength="8" placeholder="8+ chars (A-Z, a-z, 0-9)" autocomplete="new-password">
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" style="font-size:0.85rem;">Confirm Password</label>
+                                                <input type="password" name="confirm_local_password" class="form-control" required minlength="8" placeholder="Re-enter password" autocomplete="new-password">
+                                            </div>
+                                            <div class="col-md-4">
+                                                <button type="submit" class="btn btn-primary w-100" style="background:#0284c7;border-color:#0284c7;">
+                                                    <i class="fas fa-check-circle me-1"></i> Save Email Password
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
                             <div class="col-md-6">
                                 <div class="security-card" onclick="location.href='change-password.php'">
                                     <h5>
                                         <i class="fas fa-key"></i>
-                                        Change Password
+                                        <?= ((int)($user['has_local_password'] ?? 1) === 0) ? 'Set Password for Email Login' : 'Change Password' ?>
                                     </h5>
-                                    <p>Update your password regularly to keep your account secure.</p>
+                                    <p><?= ((int)($user['has_local_password'] ?? 1) === 0) ? 'Enable Email + Password sign-in alongside your OAuth login.' : 'Update your password regularly to keep your account secure.' ?></p>
                                     <span class="status-badge active">Recommended</span>
                                 </div>
                             </div>
@@ -1559,7 +1611,7 @@ function getMembershipDuration($date)
                         <div class="mt-4" id="preferences-section">
                             <h5 class="fw-semibold mb-2">Favorite Categories &amp; Real-Time Email Alerts</h5>
                             <p class="text-muted small mb-3">
-                                Pick your favorite categories below — whenever a matching news story or event goes live, you will receive a customized email with a direct link to the article.
+                                Pick your favorite categories below â€” whenever a matching news story or event goes live, you will receive a customized email with a direct link to the article.
                             </p>
                             <?php
                             $allUserCats = ['World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports', 'Politics', 'Science', 'Education'];
@@ -1601,7 +1653,7 @@ function getMembershipDuration($date)
     <!-- Footer -->
     <footer class="bg-white py-4 mt-5 border-top rounded-4">
         <div class="container-fluid text-center">
-            <p class="text-muted mb-2">© <?php echo date('Y'); ?> News Hub. All rights reserved.</p>
+            <p class="text-muted mb-2">Â© <?php echo date('Y'); ?> News Hub. All rights reserved.</p>
             <p class="text-muted small">Your trusted source for news and information.</p>
         </div>
     </footer>

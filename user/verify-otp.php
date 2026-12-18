@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 if (!isset($_SESSION['reset_email'])) {
     header("Location: forgot-password.php");
@@ -80,17 +80,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verify OTP — NewsHub India</title>
+    <title>Verify OTP â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-reader">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">

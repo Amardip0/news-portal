@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 
 if (!isset($_SESSION['user_id'])) {
   header("Location: user/login.php");
@@ -439,21 +439,21 @@ $categories = [
                   <div class="w-3 h-3 rounded-full bg-[#71B280]"></div>
                   Bookmarks
                 </span>
-                <span class="font-semibold">×3</span>
+                <span class="font-semibold">Ã—3</span>
               </li>
               <li class="flex items-center justify-between">
                 <span class="flex items-center gap-2">
                   <div class="w-3 h-3 rounded-full bg-[#134E5E]"></div>
                   Views
                 </span>
-                <span class="font-semibold">×2</span>
+                <span class="font-semibold">Ã—2</span>
               </li>
               <li class="flex items-center justify-between">
                 <span class="flex items-center gap-2">
                   <div class="w-3 h-3 rounded-full bg-[#2E8B57]"></div>
                   Comments
                 </span>
-                <span class="font-semibold">×1.5</span>
+                <span class="font-semibold">Ã—1.5</span>
               </li>
             </ul>
           </div>

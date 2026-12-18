@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Admin authentication check
 $adminRow = require_admin_auth($conn, 'login.php');

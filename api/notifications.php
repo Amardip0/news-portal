@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 $action = $_POST['action'] ?? ($_GET['action'] ?? 'fetch');
 

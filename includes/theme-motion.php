@@ -4,6 +4,9 @@
  * Loaded across Admin Console, Author Studio, Reader Dashboard, Database Tools & Public Views.
  */
 ?>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style id="nh-unified-theme">
     :root {
         --nh-deep: #07222b;
@@ -58,7 +61,40 @@
     body {
         background-color: var(--nh-bg);
         color: var(--nh-text);
-        font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    h1, .nh-brand-serif {
+        font-family: 'Playfair Display', Georgia, serif;
+        letter-spacing: -0.015em;
+    }
+
+    /* Signature Editorial "A" Footprint Emblem */
+    .nh-a-footprint {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        font-family: 'Playfair Display', Georgia, serif;
+        font-style: italic;
+        font-weight: 800;
+        font-size: 1rem;
+        line-height: 1;
+        background: linear-gradient(135deg, rgba(156, 203, 134, 0.25), rgba(113, 178, 128, 0.14));
+        border: 1px solid rgba(156, 203, 134, 0.55);
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+        cursor: pointer;
+        user-select: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        vertical-align: middle;
+    }
+    .nh-a-footprint:hover {
+        transform: translateY(-1px) scale(1.06);
+        border-color: #fbbf24;
+        box-shadow: 0 5px 14px rgba(245, 158, 11, 0.25);
     }
 
     /* Unified Scrollbar */

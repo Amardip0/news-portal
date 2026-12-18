@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 
 $message = '';
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($result->num_rows > 0) {
                 $user = $result->fetch_assoc();
                 $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                $expire = date("Y-m-d H:i:s", strtotime("+10 minutes"));
+                $expire = date("Y-m-d H:i:s", time() + 600);
 
                 $update = $conn->prepare("UPDATE users SET otp_code = ?, otp_expire = ? WHERE email = ?");
                 $update->bind_param("sss", $otp, $expire, $email);
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
                         <div style='background: linear-gradient(135deg, #134E5E 0%, #71B280 100%); padding: 28px; text-align: center; border-radius: 10px 10px 0 0;'>
                             <h1 style='color: white; margin: 0;'>Password Reset OTP</h1>
-                            <p style='color: rgba(255,255,255,0.9); margin: 5px 0 0;'>NewsHub Reader Account</p>
+                            <p style='color:rgba(255,255,255,0.9); margin: 5px 0 0;'>NewsHub Account</p>
                         </div>
                         <div style='padding: 28px; background: #f9f9f9; border: 1px solid #ddd;'>
                             <h2 style='color: #134E5E;'>Hello {$safeName},</h2>
@@ -54,8 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>";
                 $mailResult = send_app_email($email, $user['name'], 'Password Reset OTP - NewsHub', $body);
 
-                if (!$mailResult['success']) {
-                    $message = $mailResult['error'];
+                if (empty($mailResult['success'])) {
+                    $message = !empty($mailResult['error']) ? $mailResult['error'] : 'Unable to send OTP email right now.';
                     $alert_class = 'alert-danger';
                 } else {
                     $_SESSION['reset_email'] = $email;
@@ -73,17 +73,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forgot Password — NewsHub India</title>
+    <title>Forgot Password â€” NewsHub India</title>
     <?php include __DIR__ . '/../includes/auth-styles.php'; ?>
 </head>
-<body class="nh-auth-body">
+<body class="nh-auth-body nh-auth-reader">
     <div class="nh-auth-shell">
         <aside class="nh-auth-aside">
             <a href="../index.php" class="nh-auth-brand">
@@ -96,7 +95,7 @@ $conn->close();
 
             <div class="nh-auth-aside-copy">
                 <span class="nh-auth-pill"><i class="fas fa-envelope-open-text"></i> Step 1 of 3</span>
-                <h1>Recover Your Reader Account Safely.</h1>
+                <h1>Recover Your Account Safely.</h1>
                 <p>Enter your registered email address and we will send a time-limited 6-digit OTP straight to your inbox.</p>
 
                 <ul class="nh-auth-points">
@@ -151,7 +150,7 @@ $conn->close();
             </form>
 
             <div class="nh-auth-links">
-                <a href="login.php"><i class="fas fa-arrow-left"></i> Reader Sign In</a>
+                <a href="login.php"><i class="fas fa-arrow-left"></i> Sign In</a>
                 <a href="register.php"><i class="fas fa-user-plus"></i> Create Account</a>
                 <a href="../index.php"><i class="fas fa-home"></i> Home Feed</a>
             </div>

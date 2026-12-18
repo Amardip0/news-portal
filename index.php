@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 
 if (empty($_SESSION['user_id'])) {
     header("Location: guest-feed.php");

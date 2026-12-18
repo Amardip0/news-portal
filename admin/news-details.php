@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Admin authentication check
 $adminRow = require_admin_auth($conn, 'login.php');
@@ -980,8 +980,8 @@ $engagement_rate = $unique_viewers > 0 ? round(($comment_count + $bookmark_count
                         <div class="mt-4 md:mt-0">
                             <div class="flex items-center space-x-4">
                                 <span class="text-white/70">Version 2.0</span>
-                                <span class="text-white/70">•</span>
-                                <span class="text-white/70">© <?= date('Y') ?> All rights reserved</span>
+                                <span class="text-white/70">â€¢</span>
+                                <span class="text-white/70">Â© <?= date('Y') ?> All rights reserved</span>
                             </div>
                         </div>
                     </div>

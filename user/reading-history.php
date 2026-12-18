@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 if (empty($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -422,7 +422,7 @@ $user_id = (int)$_SESSION['user_id'];
                 if (data.success) {
                     updateStatsUI(data.stats);
                     if (!silent && data.new_articles > 0) {
-                        showToast(`📰 ${data.new_articles} new article${data.new_articles > 1 ? 's' : ''} added to history`, 'info');
+                        showToast(`ðŸ“° ${data.new_articles} new article${data.new_articles > 1 ? 's' : ''} added to history`, 'info');
                         // Auto-refresh history if new articles
                         loadHistory(currentPage, currentViewMode, true);
                     }
@@ -673,7 +673,7 @@ $user_id = (int)$_SESSION['user_id'];
                                     </p>
                                     <div class="d-flex justify-content-between align-items-center">
                                         <small class="text-muted">
-                                            ${item.author_name ? `<i class="fas fa-user me-1"></i> ${escapeHistHtml(item.author_name)} • ` : ''}
+                                            ${item.author_name ? `<i class="fas fa-user me-1"></i> ${escapeHistHtml(item.author_name)} â€¢ ` : ''}
                                             <i class="fas fa-eye me-1"></i> ${Number(item.views || 0)} views
                                         </small>
                                         <div>
@@ -868,7 +868,7 @@ $user_id = (int)$_SESSION['user_id'];
                 const data = await response.json();
                 
                 if (data.success && data.new_count > 0) {
-                    showToast(`📰 ${data.new_count} new article${data.new_count > 1 ? 's' : ''} added`, 'info');
+                    showToast(`ðŸ“° ${data.new_count} new article${data.new_count > 1 ? 's' : ''} added`, 'info');
                     // Refresh stats and current page
                     loadStats(true);
                     loadHistory(currentPage, currentViewMode, true);

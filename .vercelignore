@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+.htaccess
+logs/*.log
+tmp
+*.tmp
+docs
+database/*.sql
+config/mail_credentials.php
+README.md

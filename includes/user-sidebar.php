@@ -70,7 +70,7 @@ $nhPageTitles = [
     'change-password.php' => ['Password & Security', 'Update your password and keep your NewsHub account protected'],
 ];
 
-$nhHeaderTitle = $userPageTitle ?? ($nhPageTitles[$nhCurrentPage][0] ?? 'Reader Dashboard');
+$nhHeaderTitle = $userPageTitle ?? ($nhPageTitles[$nhCurrentPage][0] ?? 'My Account');
 $nhHeaderSubtitle = $userPageSubtitle ?? ($nhPageTitles[$nhCurrentPage][1] ?? 'Your NewsHub account workspace');
 include_once __DIR__ . '/theme-motion.php';
 ?>
@@ -86,7 +86,7 @@ include_once __DIR__ . '/theme-motion.php';
             </div>
             <div class="nh-user-brand-text">
                 <span class="nh-user-title">NewsHub</span>
-                <span class="nh-user-subtitle">Reader Space</span>
+                <span class="nh-user-subtitle">My Account</span>
             </div>
         </a>
         <button type="button" class="nh-user-close-btn" id="nhUserClose" aria-label="Close Sidebar">
@@ -105,8 +105,8 @@ include_once __DIR__ . '/theme-motion.php';
                 <div class="nh-user-email"><?= e($nhUserEmail) ?></div>
             <?php endif; ?>
             <span class="nh-user-role-pill">
-                <i class="fas fa-leaf"></i>
-                Reader Account
+                <i class="fas fa-check-circle"></i>
+                Member
             </span>
         </div>
     </div>
@@ -232,8 +232,20 @@ include_once __DIR__ . '/theme-motion.php';
 }
 
 body.nh-user-workspace {
-    background-color: var(--nh-user-bg) !important;
+    background-color: #f4f9fc !important;
     min-height: 100vh;
+}
+
+body.nh-user-workspace::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #0284c7 0%, #0ea5e9 55%, #38bdf8 100%);
+    z-index: 2100;
+    pointer-events: none;
 }
 
 .nh-user-sidebar {
@@ -242,14 +254,46 @@ body.nh-user-workspace {
     left: 0;
     bottom: 0;
     width: var(--nh-user-sidebar-w);
-    background: linear-gradient(180deg, #0a2f3a 0%, #134E5E 65%, #175c6d 100%);
-    color: #fff;
+    background: linear-gradient(180deg, #ffffff 0%, #f5fbff 100%);
+    color: #0f2d3a;
     display: flex;
     flex-direction: column;
     z-index: 1040;
-    box-shadow: 6px 0 28px rgba(10, 47, 58, 0.22);
-    border-right: 1px solid rgba(156, 203, 134, 0.16);
+    box-shadow: 6px 0 26px rgba(2, 132, 199, 0.08);
+    border-right: 1px solid #d5e6f0;
     transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nh-user-mode-strip {
+    margin: 12px 16px 2px;
+    padding: 7px 11px;
+    border-radius: 9px;
+    background: #e0f2fe;
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    text-transform: uppercase;
+}
+
+.nh-user-top-role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
 }
 
 .nh-user-brand {
@@ -257,7 +301,7 @@ body.nh-user-workspace {
     align-items: center;
     justify-content: space-between;
     padding: 18px 18px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid #e2eef5;
 }
 
 .nh-user-brand-link {
@@ -265,20 +309,20 @@ body.nh-user-workspace {
     align-items: center;
     gap: 12px;
     text-decoration: none;
-    color: #fff;
+    color: #0f2d3a;
 }
 
 .nh-user-logo-badge {
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #71B280, #9CCB86);
-    color: #0a2f3a;
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #ffffff;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 1.15rem;
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 6px 14px rgba(2, 132, 199, 0.25);
 }
 
 .nh-user-brand-text {
@@ -291,22 +335,22 @@ body.nh-user-workspace {
     font-size: 1.15rem;
     font-weight: 800;
     letter-spacing: -0.02em;
-    color: #fff;
+    color: #0f2d3a;
 }
 
 .nh-user-subtitle {
     font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #9CCB86;
+    color: #0284c7;
 }
 
 .nh-user-close-btn {
     display: none;
-    background: rgba(255, 255, 255, 0.12);
-    border: none;
-    color: #fff;
+    background: #eef6fb;
+    border: 1px solid #d5e6f0;
+    color: #0f2d3a;
     width: 34px;
     height: 34px;
     border-radius: 8px;
@@ -316,11 +360,11 @@ body.nh-user-workspace {
 }
 
 .nh-user-profile-card {
-    margin: 14px 16px 8px;
+    margin: 10px 16px 8px;
     padding: 12px;
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(156, 203, 134, 0.2);
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -331,9 +375,9 @@ body.nh-user-workspace {
     height: 44px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid #9CCB86;
+    border: 2px solid #0284c7;
     flex-shrink: 0;
-    background: #134E5E;
+    background: #e0f2fe;
 }
 
 .nh-user-meta {
@@ -344,7 +388,7 @@ body.nh-user-workspace {
 .nh-user-name {
     font-size: 0.92rem;
     font-weight: 700;
-    color: #fff;
+    color: #0f2d3a;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -352,7 +396,7 @@ body.nh-user-workspace {
 
 .nh-user-email {
     font-size: 0.74rem;
-    color: rgba(255, 255, 255, 0.7);
+    color: #475569;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -367,8 +411,8 @@ body.nh-user-workspace {
     font-weight: 700;
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgba(156, 203, 134, 0.18);
-    color: #9CCB86;
+    background: #e0f2fe;
+    color: #0369a1;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
@@ -384,7 +428,7 @@ body.nh-user-workspace {
 }
 
 .nh-user-nav::-webkit-scrollbar-thumb {
-    background: rgba(156, 203, 134, 0.35);
+    background: rgba(2, 132, 199, 0.28);
     border-radius: 999px;
 }
 
@@ -393,7 +437,7 @@ body.nh-user-workspace {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.09em;
-    color: rgba(156, 203, 134, 0.78);
+    color: #64748b;
     padding: 12px 12px 6px;
 }
 
@@ -404,7 +448,7 @@ body.nh-user-workspace {
     padding: 10px 12px;
     margin-bottom: 3px;
     border-radius: 10px;
-    color: rgba(255, 255, 255, 0.86);
+    color: #1e293b;
     text-decoration: none;
     font-size: 0.9rem;
     font-weight: 500;
@@ -413,34 +457,34 @@ body.nh-user-workspace {
 }
 
 .nh-user-link:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: #f0f9ff;
+    color: #0369a1;
     transform: translateX(3px);
 }
 
 .nh-user-link.active {
-    background: linear-gradient(90deg, rgba(113, 178, 128, 0.32), rgba(156, 203, 134, 0.16));
-    color: #fff;
-    font-weight: 600;
-    box-shadow: inset 3px 0 0 #9CCB86;
+    background: linear-gradient(90deg, rgba(2, 132, 199, 0.14), rgba(56, 189, 248, 0.06));
+    color: #0369a1;
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 #0284c7;
 }
 
 .nh-user-icon {
     width: 28px;
     height: 28px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.08);
+    background: #e0f2fe;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 0.85rem;
-    color: #9CCB86;
+    color: #0284c7;
     flex-shrink: 0;
 }
 
 .nh-user-link.active .nh-user-icon {
-    background: #9CCB86;
-    color: #0a2f3a;
+    background: #0284c7;
+    color: #ffffff;
 }
 
 .nh-user-label {
@@ -455,27 +499,27 @@ body.nh-user-workspace {
     font-weight: 700;
     padding: 2px 7px;
     border-radius: 999px;
-    background: #9CCB86;
-    color: #0a2f3a;
+    background: #0284c7;
+    color: #ffffff;
 }
 
 .nh-user-badge-soft {
-    background: rgba(255, 255, 255, 0.16);
-    color: #fff;
+    background: #e2e8f0;
+    color: #0f2d3a;
 }
 
 .nh-user-footer {
     padding: 12px 16px 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid #e2eef5;
 }
 
 .nh-user-logout-btn {
     width: 100%;
     padding: 10px 14px;
-    border: 1px solid rgba(248, 113, 113, 0.35);
+    border: 1px solid #fecaca;
     border-radius: 10px;
-    background: rgba(220, 38, 38, 0.16);
-    color: #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
     font-weight: 600;
     font-size: 0.9rem;
     display: flex;

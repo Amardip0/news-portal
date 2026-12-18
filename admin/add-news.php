@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, 'login.php');
@@ -637,12 +637,12 @@ $pending_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHE
                     <div class="file-upload-area" onclick="document.getElementById('imageInput').click()">
                         <i class="fas fa-cloud-upload-alt"></i>
                         <p>Click to upload image</p>
-                        <small>JPG, PNG, GIF, WEBP • Max 5MB</small>
+                        <small>JPG, PNG, GIF, WEBP â€¢ Max 5MB</small>
                     </div>
                     <input type="file" id="imageInput" name="image" accept="image/*" style="display: none;">
                     <div class="image-preview" id="imagePreview">
                         <img id="previewImg" src="#">
-                        <button type="button" class="remove-image" onclick="removeImage()">×</button>
+                        <button type="button" class="remove-image" onclick="removeImage()">Ã—</button>
                     </div>
                 </div>
 

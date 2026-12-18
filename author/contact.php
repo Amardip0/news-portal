@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 enforce_author_portal_access(false, false);
 
@@ -1146,7 +1146,7 @@ $departments = [
                             <i class="fas fa-chevron-down faq-toggle"></i>
                         </div>
                         <div class="faq-answer">
-                            <p>Go to Account Settings → Delete Account. Note that deleting your account will remove all your unpublished content. Published articles may remain on the platform unless specifically requested for removal.</p>
+                            <p>Go to Account Settings â†’ Delete Account. Note that deleting your account will remove all your unpublished content. Published articles may remain on the platform unless specifically requested for removal.</p>
                         </div>
                     </div>
 

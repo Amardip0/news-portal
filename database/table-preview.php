@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 require_admin_auth($conn, '../admin/login.php', false, true);
 
@@ -80,4 +80,3 @@ $table = in_array($requested, $allowedTables, true) ? $requested : '';
     </div>
 </body>
 </html>
-<?php $conn->close(); ?>

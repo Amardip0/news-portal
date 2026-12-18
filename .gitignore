@@ -1,1 +1,16 @@
+# Sensitive credentials & environment files
+.env
+.env.*
+!.env.example
 mail_credentials.php
+config/mail_credentials.php
+
+# SQL database dumps & backups (contain user records/hashes)
+*.sql
+database/*.sql
+
+# Runtime logs & temp artifacts
+logs/*.log
+tmp/
+*.tmp
+node_modules/

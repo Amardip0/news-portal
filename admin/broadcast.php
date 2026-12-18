@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 require_once __DIR__ . '/../config/mail.php';
 
 $adminRow = require_admin_auth($conn, 'login.php');
@@ -31,7 +31,7 @@ $smtpReady = ($cfg['smtp_user'] !== '' && $cfg['smtp_pass'] !== '');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Real-Time Broadcast &amp; Email — Admin Console</title>
+    <title>Real-Time Broadcast &amp; Email â€” Admin Console</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>

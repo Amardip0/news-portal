@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 
 // Persistent anti-refresh / anti-incognito guest quota & deterministic feed seed
 $guest_state = nh_guest_get_state($conn);
@@ -1082,7 +1082,7 @@ if ($is_ajax) {
                 <?= (int)$guest_state['count'] ?> / <?= (int)$guest_state['max'] ?> Articles Read
             </div>
             <div style="font-size:.82rem;opacity:.88;margin-top:4px;">
-                <?= $guest_state['limit_reached'] ? 'Free limit reached — Sign in to continue.' : ((int)$guest_state['remaining'] . ' free articles left (24h window)') ?>
+                <?= $guest_state['limit_reached'] ? 'Free limit reached â€” Sign in to continue.' : ((int)$guest_state['remaining'] . ' free articles left (24h window)') ?>
             </div>
         </div>
 
@@ -1599,9 +1599,9 @@ if ($is_ajax) {
             }
 
             if (searchQuery || category) {
-                articlesCount.textContent = `${data.count} preview article${data.count !== 1 ? 's' : ''} • ${data.guest_remaining}/${data.guest_max} free reads left`;
+                articlesCount.textContent = `${data.count} preview article${data.count !== 1 ? 's' : ''} â€¢ ${data.guest_remaining}/${data.guest_max} free reads left`;
             } else {
-                articlesCount.textContent = `Guest Preview (${data.count} locked cards) • ${data.guest_remaining}/${data.guest_max} free reads left`;
+                articlesCount.textContent = `Guest Preview (${data.count} locked cards) â€¢ ${data.guest_remaining}/${data.guest_max} free reads left`;
             }
 
             if (mainStats) {

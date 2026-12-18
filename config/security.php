@@ -150,6 +150,15 @@ if (!function_exists('security_log')) {
 if (!function_exists('send_security_headers')) {
     function send_security_headers()
     {
+        $appEnv = strtolower(trim((string)(getenv('APP_ENV') ?: (getenv('VERCEL') || getenv('RENDER') ? 'production' : 'production'))));
+        $isDebug = in_array($appEnv, ['local', 'development'], true) && ((string)(getenv('APP_DEBUG') ?: '0') === '1');
+        if (!$isDebug && PHP_SAPI !== 'cli') {
+            @ini_set('display_errors', '0');
+            @ini_set('display_startup_errors', '0');
+            @ini_set('log_errors', '1');
+            @error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+        }
+
         if (PHP_SAPI === 'cli' || headers_sent()) {
             return;
         }
@@ -160,6 +169,9 @@ if (!function_exists('send_security_headers')) {
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
         header('Cross-Origin-Opener-Policy: same-origin');
+        if (function_exists('nh_is_https_request') && nh_is_https_request()) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        }
 
         $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
         $isSensitive = (

@@ -170,8 +170,20 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     body {
-        background-color: #F0F7F1 !important;
+        background-color: #edf7f1 !important;
         overflow-x: hidden;
+    }
+
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #059669 0%, #10b981 50%, #34d399 100%);
+        z-index: 2100;
+        pointer-events: none;
     }
 
     .main-content {
@@ -206,14 +218,32 @@ include_once __DIR__ . '/theme-motion.php';
         left: 0;
         bottom: 0;
         width: var(--nh-author-w);
-        background: linear-gradient(180deg, #0a2f3a 0%, #134E5E 60%, #165b69 100%);
+        background: linear-gradient(180deg, #063727 0%, #0d5038 58%, #146c43 100%);
         color: #ffffff;
         display: flex;
         flex-direction: column;
         z-index: 1050;
-        box-shadow: 6px 0 28px rgba(10, 47, 58, 0.22);
+        box-shadow: 6px 0 28px rgba(6, 55, 39, 0.28);
+        border-right: 1px solid rgba(52, 211, 153, 0.2);
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .nh-author-mode-strip {
+        margin: 12px 14px 2px;
+        padding: 7px 11px;
+        border-radius: 9px;
+        background: linear-gradient(90deg, rgba(16, 185, 129, 0.26), rgba(52, 211, 153, 0.1));
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        color: #6ee7b7;
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        text-transform: uppercase;
     }
 
     .nh-author-brand {
@@ -236,13 +266,13 @@ include_once __DIR__ . '/theme-motion.php';
         width: 42px;
         height: 42px;
         border-radius: 12px;
-        background: linear-gradient(135deg, #71B280, #9CCB86);
-        color: #0a2f3a;
+        background: linear-gradient(135deg, #10b981, #34d399);
+        color: #052e16;
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: 1.15rem;
-        box-shadow: 0 6px 16px rgba(113, 178, 128, 0.35);
+        box-shadow: 0 6px 16px rgba(16, 185, 129, 0.38);
     }
 
     .nh-author-brand-text {
@@ -378,11 +408,11 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-author-link.active {
-        background: linear-gradient(90deg, rgba(113, 178, 128, 0.28) 0%, rgba(156, 203, 134, 0.14) 100%);
+        background: linear-gradient(90deg, rgba(16, 185, 129, 0.32) 0%, rgba(52, 211, 153, 0.14) 100%);
         color: #ffffff !important;
         font-weight: 600;
-        border-left-color: #9CCB86;
-        box-shadow: inset 0 0 0 1px rgba(156, 203, 134, 0.25);
+        border-left-color: #34d399;
+        box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
     }
 
     .nh-author-icon {
@@ -394,13 +424,13 @@ include_once __DIR__ . '/theme-motion.php';
         align-items: center;
         justify-content: center;
         font-size: 0.85rem;
-        color: #9CCB86;
+        color: #6ee7b7;
         flex-shrink: 0;
     }
 
     .nh-author-link.active .nh-author-icon {
-        background: #9CCB86;
-        color: #0a2f3a;
+        background: #34d399;
+        color: #052e16;
     }
 
     .nh-author-label {
@@ -408,8 +438,8 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-author-count {
-        background: #9CCB86;
-        color: #0a2f3a;
+        background: #34d399;
+        color: #052e16;
         font-size: 0.72rem;
         font-weight: 800;
         padding: 2px 8px;
@@ -495,7 +525,7 @@ include_once __DIR__ . '/theme-motion.php';
         height: 44px;
         border-radius: 11px;
         border: none;
-        background: linear-gradient(135deg, #134E5E, #71B280);
+        background: linear-gradient(135deg, #063727, #10b981);
         color: #ffffff;
         font-size: 1.1rem;
         cursor: pointer;
@@ -590,7 +620,7 @@ include_once __DIR__ . '/theme-motion.php';
     }
 
     .nh-logout-confirm {
-        background: linear-gradient(135deg, #134E5E, #71B280);
+        background: linear-gradient(135deg, #063727, #10b981);
         color: #ffffff;
         border: none;
     }

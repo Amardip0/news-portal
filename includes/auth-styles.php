@@ -1,3 +1,6 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
     :root {
@@ -27,7 +30,7 @@
 
     body.nh-auth-body {
         min-height: 100vh;
-        font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
         background:
             radial-gradient(circle at 15% 20%, rgba(113, 178, 128, 0.22) 0%, transparent 45%),
             radial-gradient(circle at 85% 80%, rgba(46, 139, 87, 0.25) 0%, transparent 48%),
@@ -279,6 +282,12 @@
         background: #f0f9ff;
         border: 1px solid #bae6fd;
         color: #075985;
+    }
+
+    .nh-alert-warning {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
     }
 
     .nh-field {
@@ -629,5 +638,218 @@
         .nh-req-grid {
             grid-template-columns: 1fr;
         }
+    }
+
+    /* Portal Role Pill Inside Right Form Heading */
+    .nh-portal-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 10px;
+    }
+
+    /* 1. ADMIN LOGIN: Midnight Navy + Amber Gold */
+    body.nh-auth-admin {
+        background:
+            radial-gradient(circle at 15% 20%, rgba(245, 158, 11, 0.2) 0%, transparent 45%),
+            radial-gradient(circle at 85% 80%, rgba(251, 191, 36, 0.14) 0%, transparent 48%),
+            linear-gradient(135deg, #050b14 0%, #0b1623 55%, #12253a 100%);
+    }
+    body.nh-auth-admin::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #d97706 0%, #f59e0b 50%, #fbbf24 100%);
+        z-index: 2100;
+    }
+    body.nh-auth-admin .nh-auth-shell {
+        border-color: rgba(251, 191, 36, 0.36);
+        box-shadow: 0 30px 72px rgba(0, 0, 0, 0.56);
+    }
+    body.nh-auth-admin .nh-auth-aside {
+        background: linear-gradient(160deg, #07101b 0%, #0f1f33 60%, #172e47 100%);
+    }
+    body.nh-auth-admin .nh-auth-logo {
+        background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        color: #0b1623;
+    }
+    body.nh-auth-admin .nh-auth-brand-sub {
+        color: #fbbf24;
+    }
+    body.nh-auth-admin .nh-auth-pill {
+        background: rgba(245, 158, 11, 0.18);
+        border-color: rgba(251, 191, 36, 0.5);
+        color: #fde68a;
+    }
+    body.nh-auth-admin .nh-auth-points i {
+        background: rgba(245, 158, 11, 0.22);
+        color: #fbbf24;
+    }
+    body.nh-auth-admin .nh-portal-badge {
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+        color: #92400e;
+    }
+    body.nh-auth-admin .nh-input-icon {
+        color: #d97706;
+    }
+    body.nh-auth-admin .nh-input:focus {
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.2);
+    }
+    body.nh-auth-admin .nh-btn-primary {
+        background: linear-gradient(135deg, #0b1623 0%, #1b3452 100%);
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        color: #fbbf24;
+        box-shadow: 0 10px 24px rgba(11, 22, 35, 0.28);
+    }
+
+    /* 2. AUTHOR LOGIN: Botanical Forest Green + Vibrant Emerald */
+    body.nh-auth-author {
+        background:
+            radial-gradient(circle at 18% 18%, rgba(52, 211, 153, 0.24) 0%, transparent 45%),
+            radial-gradient(circle at 82% 82%, rgba(16, 185, 129, 0.22) 0%, transparent 48%),
+            linear-gradient(135deg, #032217 0%, #063727 52%, #0c5239 100%);
+    }
+    body.nh-auth-author::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #059669 0%, #10b981 50%, #34d399 100%);
+        z-index: 2100;
+    }
+    body.nh-auth-author .nh-auth-shell {
+        border-color: rgba(52, 211, 153, 0.35);
+    }
+    body.nh-auth-author .nh-auth-aside {
+        background: linear-gradient(160deg, #052e16 0%, #0a4a33 58%, #146c43 100%);
+    }
+    body.nh-auth-author .nh-auth-logo {
+        background: linear-gradient(135deg, #10b981, #34d399);
+        color: #052e16;
+    }
+    body.nh-auth-author .nh-auth-brand-sub {
+        color: #6ee7b7;
+    }
+    body.nh-auth-author .nh-auth-pill {
+        background: rgba(16, 185, 129, 0.22);
+        border-color: rgba(52, 211, 153, 0.5);
+        color: #a7f3d0;
+    }
+    body.nh-auth-author .nh-auth-points i {
+        background: rgba(16, 185, 129, 0.25);
+        color: #34d399;
+    }
+    body.nh-auth-author .nh-portal-badge {
+        background: #d1fae5;
+        border: 1px solid #34d399;
+        color: #065f46;
+    }
+    body.nh-auth-author .nh-input-icon {
+        color: #059669;
+    }
+    body.nh-auth-author .nh-btn-primary {
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28);
+    }
+
+    /* 3. READER LOGIN / REGISTER: Daylight Sky-White + Ocean Blue */
+    body.nh-auth-reader {
+        background:
+            radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.25) 0%, transparent 45%),
+            radial-gradient(circle at 88% 82%, rgba(14, 165, 233, 0.2) 0%, transparent 48%),
+            linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 52%, #ecfeff 100%);
+    }
+    body.nh-auth-reader::before {
+        content: "";
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #0284c7 0%, #0ea5e9 55%, #38bdf8 100%);
+        z-index: 2100;
+    }
+    body.nh-auth-reader .nh-auth-shell {
+        border-color: #bae6fd;
+        box-shadow: 0 24px 60px rgba(2, 132, 199, 0.16);
+    }
+    body.nh-auth-reader .nh-auth-aside {
+        background: linear-gradient(155deg, #075985 0%, #0284c7 55%, #0d9488 100%);
+    }
+    body.nh-auth-reader .nh-auth-logo {
+        background: linear-gradient(135deg, #ffffff, #e0f2fe);
+        color: #0369a1;
+    }
+    body.nh-auth-reader .nh-auth-brand-sub {
+        color: #bae6fd;
+    }
+    body.nh-auth-reader .nh-auth-pill {
+        background: rgba(255, 255, 255, 0.18);
+        border-color: rgba(186, 230, 253, 0.55);
+        color: #ffffff;
+    }
+    body.nh-auth-reader .nh-auth-points i {
+        background: rgba(255, 255, 255, 0.18);
+        color: #bae6fd;
+    }
+    body.nh-auth-reader .nh-portal-badge {
+        background: #e0f2fe;
+        border: 1px solid #7dd3fc;
+        color: #0369a1;
+    }
+    body.nh-auth-reader .nh-auth-heading h2 {
+        color: #075985;
+    }
+    body.nh-auth-reader .nh-auth-heading a {
+        color: #0284c7;
+    }
+    body.nh-auth-reader .nh-input-icon {
+        color: #0284c7;
+    }
+    body.nh-auth-reader .nh-input:focus {
+        border-color: #0ea5e9;
+        box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.18);
+    }
+    body.nh-auth-reader .nh-btn-primary {
+        background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+        box-shadow: 0 10px 24px rgba(2, 132, 199, 0.25);
+    }
+
+    .nh-auth-aside-copy h1,
+    .nh-auth-brand-name {
+        font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    .nh-a-footprint {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        font-family: 'Playfair Display', Georgia, serif;
+        font-style: italic;
+        font-weight: 800;
+        font-size: 0.96rem;
+        line-height: 1;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.38);
+        color: #ffffff;
+        cursor: pointer;
+        user-select: none;
+        margin-left: 6px;
+        vertical-align: middle;
+        transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+    .nh-a-footprint:hover {
+        transform: scale(1.08);
+        background: rgba(255, 255, 255, 0.28);
     }
 </style>

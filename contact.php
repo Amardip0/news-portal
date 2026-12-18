@@ -1,7 +1,7 @@
 <?php
 // contact.php - News Portal Contact Page
-session_start();
 require_once __DIR__ . '/config/database.php';
+session_start();
 require_once __DIR__ . '/config/mail.php';
 
 // Set page variables

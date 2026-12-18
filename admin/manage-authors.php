@@ -1,6 +1,6 @@
 <?php
-session_start();
 require_once __DIR__ . '/../config/database.php';
+session_start();
 
 // Check if user is admin
 $adminRow = require_admin_auth($conn, 'login.php', ($_GET['ajax'] ?? '') === 'get_author');
@@ -1487,7 +1487,7 @@ while ($authorOptionsRes && ($opt = $authorOptionsRes->fetch_assoc())) {
                     </p>
                     <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; cursor: pointer; font-size: 13.5px;">
                         <input type="radio" name="article_action" value="unassign" checked onchange="toggleReassignSelect()">
-                        <span><strong>Preserve under NewsHub Editorial Team</strong> (Recommended — articles, views, comments &amp; ratings stay live)</span>
+                        <span><strong>Preserve under NewsHub Editorial Team</strong> (Recommended â€” articles, views, comments &amp; ratings stay live)</span>
                     </label>
                     <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; cursor: pointer; font-size: 13.5px;">
                         <input type="radio" name="article_action" value="reassign" onchange="toggleReassignSelect()">
