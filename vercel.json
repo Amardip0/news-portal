@@ -20,7 +20,7 @@
     { "src": "^/admin/?$", "dest": "/admin/index.php" },
     { "src": "^/author/?$", "dest": "/author/index.php" },
     { "src": "^/$", "dest": "/index.php" },
-    { "handle": "filesystem" },
-    { "src": "^/.*$", "status": 404, "dest": "/error.php?code=404" }
+    { "src": "^/(?!assets/|uploads/)[^.]+$", "status": 404, "dest": "/error.php?code=404" },
+    { "src": "^/(?!assets/|uploads/).*\\.(html|htm|txt|asp|aspx|jsp)$", "status": 404, "dest": "/error.php?code=404" }
   ]
 }
