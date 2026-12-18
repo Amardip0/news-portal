@@ -23,3 +23,10 @@ Options -Indexes
     RewriteRule ^(config|includes|logs|vendor|docs)/ - [F,L]
     RewriteRule ^database/.*\.sql$ - [F,L]
 </IfModule>
+
+ErrorDocument 400 /New/error.php?code=400
+ErrorDocument 401 /New/error.php?code=401
+ErrorDocument 402 /New/error.php?code=402
+ErrorDocument 403 /New/error.php?code=403
+ErrorDocument 404 /New/error.php?code=404
+ErrorDocument 500 /New/error.php?code=500

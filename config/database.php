@@ -169,8 +169,9 @@ if (!$conn || $conn->connect_error) {
         echo json_encode(['success' => false, 'error' => 'Database connection failed.']);
         exit;
     }
-    http_response_code(500);
-    die('Service temporarily unavailable. Please try again later.');
+    $nhErrorCode = 500;
+    @include dirname(__DIR__) . '/error.php';
+    exit;
 }
 
 $conn->set_charset('utf8mb4');

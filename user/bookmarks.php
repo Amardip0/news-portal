@@ -67,8 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Normal page request
 if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit;
+    nh_redirect_to_login('login.php');
 }
 
 $user_id = (int)$_SESSION['user_id'];

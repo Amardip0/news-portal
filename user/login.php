@@ -12,6 +12,9 @@ $success_msg = $_SESSION['reset_success'] ?? '';
 if ($success_msg !== '') {
     unset($_SESSION['reset_success']);
 }
+if (($_GET['notice'] ?? '') === 'login_required' && $oauth_info === '') {
+    $oauth_info = 'Please sign in to access that page.';
+}
 if (isset($_GET['oauth_error'])) {
     $oauthErrCode = (string)$_GET['oauth_error'];
     if ($oauthErrCode === 'not_configured') {

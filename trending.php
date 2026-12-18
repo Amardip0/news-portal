@@ -3,8 +3,7 @@ require_once __DIR__ . '/config/database.php';
 session_start();
 
 if (!isset($_SESSION['user_id'])) {
-  header("Location: user/login.php");
-  exit;
+  nh_redirect_to_login('user/login.php');
 }
 
 // Get user info

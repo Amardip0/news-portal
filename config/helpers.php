@@ -254,14 +254,54 @@ if (!function_exists('safe_redirect_target')) {
     function safe_redirect_target($target, $fallback = 'index.php')
     {
         $target = trim((string)$target);
-        if ($target === '' || preg_match('#^(https?:)?//#i', $target) || strpos($target, "\n") !== false || strpos($target, "\r") !== false) {
+        if (
+            $target === ''
+            || strpos($target, "\0") !== false
+            || strpos($target, "\n") !== false
+            || strpos($target, "\r") !== false
+            || strpos($target, '\\') !== false
+            || preg_match('#^(https?:|javascript:|data:|vbscript:)?//#i', $target)
+        ) {
             return $fallback;
         }
-        $base = app_base_path();
-        if ($base !== '' && stripos($target, $base . '/') === 0) {
-            $target = substr($target, strlen($base) + 1);
+        $parsed = @parse_url($target);
+        if ($parsed === false || !empty($parsed['scheme']) || !empty($parsed['host']) || !empty($parsed['user'])) {
+            return $fallback;
         }
-        return ltrim($target, '/');
+        $path = (string)($parsed['path'] ?? '');
+        $base = app_base_path();
+        if ($base !== '' && stripos($path, $base . '/') === 0) {
+            $path = substr($path, strlen($base) + 1);
+        }
+        $cleanPath = ltrim($path, '/');
+        if (
+            $cleanPath === ''
+            || preg_match('#^(error\.php|404\.php|user/(login|logout|register)\.php|(admin|author)/login\.php)$#i', $cleanPath)
+        ) {
+            return $fallback;
+        }
+        return $cleanPath . (!empty($parsed['query']) ? '?' . $parsed['query'] : '');
+    }
+}
+
+if (!function_exists('nh_current_relative_url')) {
+    function nh_current_relative_url(string $fallback = 'index.php'): string
+    {
+        return safe_redirect_target((string)($_SERVER['REQUEST_URI'] ?? ''), $fallback);
+    }
+}
+
+if (!function_exists('nh_redirect_to_login')) {
+    function nh_redirect_to_login(string $loginUrl = 'user/login.php', string $notice = 'login_required'): void
+    {
+        $target = nh_current_relative_url('index.php');
+        $sep = strpos($loginUrl, '?') !== false ? '&' : '?';
+        $dest = $loginUrl . $sep . 'notice=' . rawurlencode($notice);
+        if ($target !== '' && $target !== 'index.php') {
+            $dest .= '&redirect=' . rawurlencode('/' . ltrim($target, '/'));
+        }
+        header('Location: ' . $dest, true, 302);
+        exit;
     }
 }
 
@@ -431,8 +471,9 @@ if (!function_exists('require_admin_auth')) {
             if ($isJson) {
                 json_response(['success' => false, 'error' => 'Superadmin permission required'], 403);
             }
-            http_response_code(403);
-            die('Forbidden: Superadmin permission required.');
+            $nhErrorCode = 403;
+            require dirname(__DIR__) . '/error.php';
+            exit;
         }
 
         $_SESSION['admin_role'] = $adminRow['role'] ?? 'admin';
@@ -524,8 +565,7 @@ if (!function_exists('require_user_auth')) {
             if ($isJson) {
                 json_response(['success' => false, 'message' => 'Unauthorized'], 401);
             }
-            header('Location: ' . $loginUrl);
-            exit;
+            nh_redirect_to_login($loginUrl);
         }
 
         $stmt = $conn->prepare("SELECT id, name, email, profile_picture FROM users WHERE id = ? LIMIT 1");
@@ -543,8 +583,7 @@ if (!function_exists('require_user_auth')) {
             if ($isJson) {
                 json_response(['success' => false, 'message' => 'Unauthorized'], 401);
             }
-            header('Location: ' . $loginUrl);
-            exit;
+            nh_redirect_to_login($loginUrl);
         }
 
         return $userRow;

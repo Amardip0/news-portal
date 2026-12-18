@@ -349,19 +349,19 @@ if (!function_exists('nh_has_staff_trust_cookie')) {
     }
 }
 
+if (!function_exists('render_error_page')) {
+    function render_error_page($statusCode = 404)
+    {
+        $nhErrorCode = (int)$statusCode;
+        require dirname(__DIR__) . '/error.php';
+        exit;
+    }
+}
+
 if (!function_exists('render_stealth_404')) {
     function render_stealth_404()
     {
-        http_response_code(404);
-        header('X-Robots-Tag: noindex, nofollow');
-        echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>404 Not Found</title>'
-            . '<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#1e293b;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}'
-            . '.box{text-align:center;padding:40px 28px;max-width:440px;}'
-            . 'h1{font-size:3rem;margin:0 0 8px;color:#134E5E;}p{color:#64748b;margin:0 0 22px;}'
-            . 'a{display:inline-block;padding:10px 20px;background:#134E5E;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;}</style>'
-            . '</head><body><div class="box"><h1>404</h1><p>The page you are looking for could not be found.</p>'
-            . '<a href="' . e(app_url('index.php')) . '">Return Home</a></div></body></html>';
-        exit;
+        render_error_page(404);
     }
 }
 
@@ -403,7 +403,7 @@ if (!function_exists('enforce_admin_portal_access')) {
             if ($isJson) {
                 json_response(['success' => false, 'error' => 'Access denied'], 403);
             }
-            render_stealth_404();
+            render_error_page(403);
         }
 
         if (!ADMIN_PORTAL_STEALTH_ENABLED || $hasAdminSession) {
@@ -460,7 +460,7 @@ if (!function_exists('enforce_author_portal_access')) {
             if ($isJson) {
                 json_response(['success' => false, 'error' => 'Access denied'], 403);
             }
-            render_stealth_404();
+            render_error_page(403);
         }
 
         if (!AUTHOR_PORTAL_STEALTH_ENABLED || $hasAuthorSession || $hasAdminSession) {
