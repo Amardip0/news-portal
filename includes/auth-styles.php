@@ -635,9 +635,17 @@ if (function_exists('nh_render_seo_meta')) {
             margin: 18px 0 8px;
         }
 
-        .nh-auth-points,
-        .nh-auth-aside-foot {
+        .nh-auth-points {
             display: none;
+        }
+
+        .nh-auth-aside-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 10px;
+            padding-top: 12px;
         }
 
         .nh-auth-panel {
@@ -874,21 +882,25 @@ if (function_exists('nh_render_seo_meta')) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 24px;
-        height: 24px;
-        border-radius: 7px;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
         font-family: 'Playfair Display', Georgia, serif;
         font-style: italic;
         font-weight: 800;
-        font-size: 0.96rem;
+        font-size: 1rem;
         line-height: 1;
         background: rgba(255, 255, 255, 0.16);
         border: 1px solid rgba(255, 255, 255, 0.38);
         color: #ffffff;
         cursor: pointer;
         user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
         margin-left: 6px;
         vertical-align: middle;
+        flex-shrink: 0;
         transition: transform 0.2s ease, background-color 0.2s ease;
     }
     .nh-a-footprint:hover {

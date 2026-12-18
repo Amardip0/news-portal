@@ -429,9 +429,25 @@ if ($is_ajax) {
 
         .mobile-topbar-brand {
             font-weight: 800;
-            font-size: 1.12rem;
+            font-size: clamp(0.94rem, 0.82rem + 1vw, 1.12rem);
             color: #ffffff;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        @media (max-width: 400px) {
+            .mobile-topbar {
+                padding: 10px 12px;
+                gap: 8px;
+            }
+            .mobile-topbar-left {
+                gap: 8px;
+            }
+            .mobile-topbar-login {
+                padding: 0 12px;
+                font-size: 0.85rem;
+            }
         }
 
         .mobile-topbar-login {
@@ -1186,7 +1202,8 @@ if ($is_ajax) {
         <div class="logo">
             <i class="fas fa-newspaper"></i>
             NewsHub
-            <button type="button" class="sidebar-close-btn" id="guestSidebarClose" aria-label="Close navigation menu">
+            <span class="nh-a-footprint" title="NewsHub Edition" style="margin-left:auto;">A</span>
+            <button type="button" class="sidebar-close-btn" id="guestSidebarClose" style="margin-left:8px;" aria-label="Close navigation menu">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -1299,6 +1316,7 @@ if ($is_ajax) {
                     <i class="fas fa-bars"></i>
                 </button>
                 <span class="mobile-topbar-brand"><i class="fas fa-newspaper" style="color:#9CCB86;margin-right:6px;"></i>NewsHub India</span>
+                <span class="nh-a-footprint" title="NewsHub Edition">A</span>
             </div>
             <a href="user/login.php" class="mobile-topbar-login">
                 <i class="fas fa-sign-in-alt"></i> Login

@@ -212,7 +212,7 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
             }
         });
 
-        // Double-click the brand logo OR footer copyright to open Staff Portal Access
+        // Desktop: double-click | Mobile/Touch: double-tap OR press-and-hold (600ms) on A / brand mark
         document.addEventListener('DOMContentLoaded', function () {
             const m = document.getElementById('nhStaffModal');
             if (m) {
@@ -224,6 +224,52 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
                 el.addEventListener('dblclick', function (ev) {
                     ev.preventDefault();
                     window.nhOpenStaffModal();
+                });
+
+                let lastTapAt = 0;
+                let holdTimer = null;
+                let moved = false;
+
+                el.addEventListener('touchstart', function (ev) {
+                    if (ev.touches && ev.touches.length > 1) return;
+                    moved = false;
+                    if (el.classList.contains('nh-a-footprint')) {
+                        holdTimer = setTimeout(function () {
+                            holdTimer = null;
+                            window.nhOpenStaffModal();
+                        }, 600);
+                    }
+                }, { passive: true });
+
+                el.addEventListener('touchmove', function () {
+                    moved = true;
+                    if (holdTimer) {
+                        clearTimeout(holdTimer);
+                        holdTimer = null;
+                    }
+                }, { passive: true });
+
+                el.addEventListener('touchend', function (ev) {
+                    if (holdTimer) {
+                        clearTimeout(holdTimer);
+                        holdTimer = null;
+                    }
+                    if (moved) return;
+                    const now = Date.now();
+                    if (now - lastTapAt > 0 && (now - lastTapAt) < 420) {
+                        lastTapAt = 0;
+                        ev.preventDefault();
+                        window.nhOpenStaffModal();
+                    } else {
+                        lastTapAt = now;
+                    }
+                });
+
+                el.addEventListener('touchcancel', function () {
+                    if (holdTimer) {
+                        clearTimeout(holdTimer);
+                        holdTimer = null;
+                    }
                 });
             });
         });

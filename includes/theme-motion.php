@@ -87,8 +87,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
+        width: 28px;
+        height: 28px;
         border-radius: 8px;
         font-family: 'Playfair Display', Georgia, serif;
         font-style: italic;
@@ -101,8 +101,12 @@
         box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
         cursor: pointer;
         user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
         transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
         vertical-align: middle;
+        flex-shrink: 0;
     }
     .nh-a-footprint:hover {
         transform: translateY(-1px) scale(1.06);

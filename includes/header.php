@@ -12,10 +12,15 @@ include_once __DIR__ . '/theme-motion.php';
 ?>
 <nav class="nh-public-nav" id="nhPublicNav" aria-label="Primary Navigation">
     <div class="nh-nav-inner">
-        <a href="<?= e(app_url('index.php')) ?>" class="nh-nav-brand">
-            <span class="nh-nav-logo"><i class="fas fa-tree"></i></span>
-            <span>News Hub</span>
-        </a>
+        <div class="nh-nav-brand" style="gap:0.55rem;">
+            <a href="<?= e(app_url('index.php')) ?>" style="display:inline-flex;align-items:center;gap:0.65rem;color:#fff;text-decoration:none;">
+                <span class="nh-nav-logo"><i class="fas fa-tree"></i></span>
+                <span>News Hub</span>
+            </a>
+            <?php if (empty($_SESSION['user_id']) || !empty($_SESSION['admin_id']) || !empty($_SESSION['author_id'])): ?>
+                <span class="nh-a-footprint" title="NewsHub Edition">A</span>
+            <?php endif; ?>
+        </div>
 
         <button type="button" class="nh-nav-toggle" id="nhNavToggle" aria-label="Toggle navigation menu"
             aria-expanded="false">
