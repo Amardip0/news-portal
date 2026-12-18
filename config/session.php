@@ -50,6 +50,10 @@ if (!class_exists('NhDbSessionHandler')) {
 
         public function open(string $path, string $name): bool
         {
+            $live = $this->getLiveConn();
+            if ($live && function_exists('nh_ensure_sessions_table')) {
+                nh_ensure_sessions_table($live);
+            }
             return true;
         }
 
@@ -207,7 +211,7 @@ if (!function_exists('nh_register_db_session_handler')) {
         if ($registered || PHP_SAPI === 'cli' || session_status() !== PHP_SESSION_NONE) {
             return;
         }
-        if (!($conn instanceof mysqli) || !nh_ensure_sessions_table($conn)) {
+        if (!($conn instanceof mysqli)) {
             return;
         }
         if (!headers_sent()) {

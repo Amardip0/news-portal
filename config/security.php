@@ -180,7 +180,6 @@ if (!function_exists('send_security_headers')) {
             strpos($script, '/user/') !== false ||
             strpos($script, '/api/') !== false ||
             strpos($script, '/database/') !== false ||
-            basename($script) === 'guest-feed.php' ||
             basename($script) === 'article.php' ||
             basename($script) === 'reading-limit.php'
         );

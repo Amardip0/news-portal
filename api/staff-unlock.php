@@ -2,6 +2,11 @@
 require_once __DIR__ . '/../config/database.php';
 session_start();
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'csrf') {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    json_response(['success' => true, 'csrf_token' => csrf_token()]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_response(['success' => false, 'error' => 'Method not allowed'], 405);
 }

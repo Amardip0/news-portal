@@ -15,20 +15,24 @@ $user_query->execute();
 $user_result = $user_query->get_result();
 $user = $user_result->fetch_assoc();
 
-// Fetch random trending news (15-20 articles)
+// Fetch trending news (pre-aggregated derived joins avoid SELECT * and multi-table row multiplication)
 $query = "
-    SELECT n.*, 
-           COUNT(DISTINCT b.id) as bookmark_count,
-           COUNT(DISTINCT v.id) as view_count,
-           COUNT(DISTINCT c.id) as comment_count,
-           (COUNT(DISTINCT b.id) * 3 + COUNT(DISTINCT v.id) * 2 + COUNT(DISTINCT c.id) * 1.5) as trending_score
+    SELECT n.id,
+           n.title,
+           LEFT(COALESCE(n.content, ''), 320) AS content,
+           n.category,
+           n.created_at,
+           n.image,
+           COALESCE(b.cnt, 0) AS bookmark_count,
+           COALESCE(v.cnt, 0) AS view_count,
+           COALESCE(c.cnt, 0) AS comment_count,
+           (COALESCE(b.cnt, 0) * 3 + COALESCE(v.cnt, 0) * 2 + COALESCE(c.cnt, 0) * 1.5) AS trending_score
     FROM news n
-    LEFT JOIN bookmarks b ON n.id = b.news_id
-    LEFT JOIN views v ON n.id = v.news_id
-    LEFT JOIN comments c ON n.id = c.news_id
+    LEFT JOIN (SELECT news_id, COUNT(*) AS cnt FROM bookmarks GROUP BY news_id) b ON b.news_id = n.id
+    LEFT JOIN (SELECT news_id, COUNT(*) AS cnt FROM views GROUP BY news_id) v ON v.news_id = n.id
+    LEFT JOIN (SELECT news_id, COUNT(*) AS cnt FROM comments GROUP BY news_id) c ON c.news_id = n.id
     WHERE n.status = 'published'
-    GROUP BY n.id
-    ORDER BY trending_score DESC, RAND()
+    ORDER BY trending_score DESC, n.created_at DESC
     LIMIT 20
 ";
 $res = $conn->query($query);
@@ -44,18 +48,13 @@ $category_query = "
 ";
 $category_result = $conn->query($category_query);
 
-// Get trending stats
+// Get trending stats via independent aggregates (avoids 3-way JOIN fanout)
 $stats_query = "
-    SELECT 
-        COUNT(DISTINCT n.id) as total_news,
-        COUNT(DISTINCT b.id) as total_bookmarks,
-        COUNT(DISTINCT v.id) as total_views,
-        COUNT(DISTINCT c.id) as total_comments
-    FROM news n
-    LEFT JOIN bookmarks b ON n.id = b.news_id
-    LEFT JOIN views v ON n.id = v.news_id
-    LEFT JOIN comments c ON n.id = c.news_id
-    WHERE n.status = 'published'
+    SELECT
+        (SELECT COUNT(*) FROM news WHERE status = 'published') AS total_news,
+        (SELECT COUNT(*) FROM bookmarks b INNER JOIN news n ON n.id = b.news_id WHERE n.status = 'published') AS total_bookmarks,
+        (SELECT COUNT(*) FROM views v INNER JOIN news n ON n.id = v.news_id WHERE n.status = 'published') AS total_views,
+        (SELECT COUNT(*) FROM comments c INNER JOIN news n ON n.id = c.news_id WHERE n.status = 'published') AS total_comments
 ";
 $stats_result = $conn->query($stats_query);
 $stats = $stats_result->fetch_assoc();

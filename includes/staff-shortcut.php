@@ -8,7 +8,7 @@ if ($nhIsReaderOnly) {
     return;
 }
 define('NH_STAFF_SHORTCUT_RENDERED', true);
-$nhStaffCsrf = function_exists('csrf_token') ? csrf_token() : '';
+$nhStaffCsrf = (session_status() === PHP_SESSION_ACTIVE && function_exists('csrf_token')) ? csrf_token() : '';
 $nhUnlockEndpoint = function_exists('app_url') ? app_url('api/staff-unlock.php') : '/New/api/staff-unlock.php';
 $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_id']);
 ?>
@@ -142,6 +142,8 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
             btn.classList.add('active');
         };
 
+        let nhCachedCsrf = <?= json_encode($nhStaffCsrf) ?>;
+
         window.nhSubmitStaffUnlock = function (e) {
             e.preventDefault();
             const btn = document.getElementById('nhStaffBtn');
@@ -150,16 +152,28 @@ $nhInStaffDashboard = !empty($_SESSION['admin_id']) || !empty($_SESSION['author_
             btn.disabled = true;
             btn.textContent = 'Verifying...';
 
-            fetch(<?= json_encode($nhUnlockEndpoint) ?>, {
+            const unlockUrl = <?= json_encode($nhUnlockEndpoint) ?>;
+            const ensureToken = nhCachedCsrf
+                ? Promise.resolve(nhCachedCsrf)
+                : fetch(unlockUrl + '?action=csrf', { credentials: 'same-origin' })
+                    .then(r => r.json())
+                    .then(d => {
+                        nhCachedCsrf = (d && d.csrf_token) ? d.csrf_token : '';
+                        return nhCachedCsrf;
+                    });
+
+            ensureToken
+            .then(csrfToken => fetch(unlockUrl, {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    csrf_token: <?= json_encode($nhStaffCsrf) ?>,
+                    csrf_token: csrfToken,
                     portal: document.getElementById('nhStaffPortal').value,
                     key: document.getElementById('nhStaffKey').value,
                     remember: document.getElementById('nhStaffRemember').checked ? 1 : 0
                 })
-            })
+            }))
             .then(r => r.json())
             .then(d => {
                 if (d && d.success && d.redirect) {

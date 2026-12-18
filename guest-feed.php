@@ -1,17 +1,44 @@
 <?php
 require_once __DIR__ . '/config/database.php';
-session_start();
 
-// Persistent anti-refresh / anti-incognito guest quota & deterministic feed seed
-$guest_state = nh_guest_get_state($conn);
-$guest_feed_seed = (int)$guest_state['feed_seed'];
+$is_ajax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) &&
+    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+$has_client_state_cookie = !empty($_COOKIE[session_name()]) || !empty($_COOKIE['nh_guest_tid']);
+$is_public_cacheable_get = ($_SERVER['REQUEST_METHOD'] === 'GET' && !$is_ajax && !$has_client_state_cookie);
+
+if ($is_public_cacheable_get) {
+    // Serve cacheable public news listing without Set-Cookie or private session CSRF tokens
+    if (!headers_sent()) {
+        header_remove('Pragma');
+        header_remove('Expires');
+        header('Cache-Control: public, s-maxage=60, stale-while-revalidate=300');
+    }
+    $guest_feed_seed = (int)floor(time() / 3600);
+    $guest_state = [
+        'tracker_key'   => 'public',
+        'feed_seed'     => $guest_feed_seed,
+        'article_ids'   => [],
+        'count'         => 0,
+        'remaining'     => GUEST_MAX_FREE_ARTICLES,
+        'max'           => GUEST_MAX_FREE_ARTICLES,
+        'limit_reached' => false,
+    ];
+} else {
+    session_start();
+    if (!headers_sent()) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+    }
+    // Persistent anti-refresh / anti-incognito guest quota & deterministic feed seed
+    $guest_state = nh_guest_get_state($conn);
+    $guest_feed_seed = (int)$guest_state['feed_seed'];
+}
+
 $guest_preview_limit = GUEST_FEED_PREVIEW_LIMIT;
 
 // Initialize all variables first
 $selected_category = isset($_GET['cat']) ? $_GET['cat'] : '';
 $search_query = isset($_GET['search']) ? $_GET['search'] : '';
-$is_ajax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) && 
-    strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
 // For AJAX requests
 if ($is_ajax) {
@@ -44,8 +71,8 @@ try {
         $types .= 'sss';
     }
 
-    // Deterministic seeded preview so F5 / hard-refresh does not keep feeding new random articles
-    $query = "SELECT * FROM news WHERE " . implode(" AND ", $where_conditions);
+    // Deterministic seeded preview with explicit columns (avoids SELECT * and full-body content transfer)
+    $query = "SELECT id, title, LEFT(COALESCE(content, ''), 320) AS content, category, created_at, image FROM news WHERE " . implode(" AND ", $where_conditions);
     $query .= " ORDER BY RAND(" . $guest_feed_seed . ") LIMIT " . $guest_preview_limit;
 
     // Prepare and execute the query
@@ -58,18 +85,16 @@ try {
         $news_res = $conn->query($query);
     }
 
-    // Get stats - Handle potential errors
-    $total_result = $conn->query("SELECT COUNT(*) as total FROM news WHERE status='published'");
-    if ($total_result) {
-        $total_data = $total_result->fetch_assoc();
-        $total_news = $total_data ? $total_data['total'] : 0;
-    }
-
-    $today_result = $conn->query("SELECT COUNT(*) as total FROM news 
-        WHERE status='published' AND DATE(created_at)=CURDATE()");
-    if ($today_result) {
-        $today_data = $today_result->fetch_assoc();
-        $today_news = $today_data ? $today_data['total'] : 0;
+    // Combined single-pass published + today count (sargable date range)
+    $stats_result = $conn->query("
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY), 0) AS today_total
+        FROM news
+        WHERE status = 'published'
+    ");
+    if ($stats_result && ($stats_data = $stats_result->fetch_assoc())) {
+        $total_news = (int)$stats_data['total'];
+        $today_news = (int)$stats_data['today_total'];
     }
 
 } catch (Exception $e) {

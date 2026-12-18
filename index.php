@@ -1,5 +1,12 @@
 <?php
 require_once __DIR__ . '/config/database.php';
+
+if (empty($_COOKIE[session_name()])) {
+    header('Cache-Control: public, s-maxage=60, stale-while-revalidate=300');
+    header('Location: guest-feed.php', true, 302);
+    exit;
+}
+
 session_start();
 
 if (empty($_SESSION['user_id'])) {
@@ -62,8 +69,11 @@ if (!empty($where_conditions)) {
     $whereSql .= " AND " . implode(" AND ", $where_conditions);
 }
 
-// Count total matching rows with prepared statement
-$count_query = "SELECT COUNT(*) as total FROM news n LEFT JOIN authors a ON n.author_id = a.id $whereSql";
+// Count total matching rows with prepared statement (join authors only when search references author name)
+$count_from = $search_query !== ''
+    ? "FROM news n LEFT JOIN authors a ON n.author_id = a.id"
+    : "FROM news n";
+$count_query = "SELECT COUNT(*) as total $count_from $whereSql";
 if (!empty($params)) {
     $count_stmt = $conn->prepare($count_query);
     $count_stmt->bind_param($types, ...$params);
@@ -79,8 +89,19 @@ if ($page > $total_pages) {
     $offset = ($page - 1) * $limit;
 }
 
-// Build main query
-$query = "SELECT n.*, COALESCE(a.name, n.author, 'NewsHub') AS display_author FROM news n LEFT JOIN authors a ON n.author_id = a.id $whereSql";
+// Build main query with explicit columns (no SELECT * or full-body payload)
+$query = "
+    SELECT n.id,
+           n.title,
+           LEFT(COALESCE(n.content, ''), 320) AS content,
+           n.category,
+           n.created_at,
+           n.image,
+           COALESCE(a.name, n.author, 'NewsHub') AS display_author
+    FROM news n
+    LEFT JOIN authors a ON n.author_id = a.id
+    $whereSql
+";
 if ($search_query === '') {
     $query .= " ORDER BY RAND($random_seed) LIMIT ? OFFSET ?";
 } else {
@@ -108,26 +129,39 @@ $bookmark_stmt->close();
 $total_bookmarks = count($bookmarked_news);
 
 // Get user's reading stats
-$total_comments = $conn->query("SELECT COUNT(*) as total FROM comments WHERE user_id = $user_id")->fetch_assoc()['total'];
+$total_comments = 0;
+if ($comment_stmt = $conn->prepare("SELECT COUNT(*) as total FROM comments WHERE user_id = ?")) {
+    $comment_stmt->bind_param("i", $user_id);
+    $comment_stmt->execute();
+    $total_comments = (int)($comment_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $comment_stmt->close();
+}
 
-// Get random news for sidebar (excluding already shown)
+// Get random news for sidebar (explicit minimal columns)
 $random_news_query = "
-    SELECT n.* 
+    SELECT n.id, n.title, n.category
     FROM news n
-    WHERE n.status = 'published' 
+    WHERE n.status = 'published'
     ORDER BY RAND()
     LIMIT 8
 ";
 $random_news_res = $conn->query($random_news_query);
 
-// Get trending news (most viewed/bookmarked)
+// Get trending news (pre-aggregated derived joins instead of SELECT * + per-row N+1 subqueries)
 $trending_query = "
-    SELECT n.*, 
-           (SELECT COUNT(*) FROM views WHERE news_id = n.id) as view_count,
-           (SELECT COUNT(*) FROM bookmarks WHERE news_id = n.id) as bookmark_count
+    SELECT n.id,
+           n.title,
+           COALESCE(v.cnt, 0) AS view_count,
+           COALESCE(b.cnt, 0) AS bookmark_count
     FROM news n
+    LEFT JOIN (
+        SELECT news_id, COUNT(*) AS cnt FROM views GROUP BY news_id
+    ) v ON v.news_id = n.id
+    LEFT JOIN (
+        SELECT news_id, COUNT(*) AS cnt FROM bookmarks GROUP BY news_id
+    ) b ON b.news_id = n.id
     WHERE n.status = 'published'
-    ORDER BY view_count DESC, bookmark_count DESC
+    ORDER BY view_count DESC, bookmark_count DESC, n.created_at DESC
     LIMIT 6
 ";
 $trending_res = $conn->query($trending_query);
