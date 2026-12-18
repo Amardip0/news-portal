@@ -135,7 +135,6 @@ $trending_res = $conn->query($trending_query);
 // Categories array with updated working FontAwesome icons
 $categories = [
     "All" => "newspaper",  // Show all news
-    "Home" => "house",
     "World" => "globe",
     "Business" => "briefcase",
     "Technology" => "laptop-code",

@@ -62,7 +62,6 @@ $stats = $stats_result->fetch_assoc();
 
 // Categories array
 $categories = [
-  "Home" => "home",
   "World" => "globe",
   "Business" => "dollar-sign",
   "Technology" => "cpu",

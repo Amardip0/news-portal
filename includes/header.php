@@ -51,12 +51,6 @@ include_once __DIR__ . '/theme-motion.php';
 
             <div class="nh-nav-actions">
                 <?php if (isset($_SESSION['user_id'])): ?>
-                    <form action="<?= e(app_url('user/logout.php')) ?>" method="POST" style="margin:0;">
-                        <?= csrf_field() ?>
-                        <button type="submit" class="nh-nav-btn nh-nav-btn-logout">
-                            <i class="fas fa-sign-out-alt"></i> Logout
-                        </button>
-                    </form>
                     <button type="button" class="nh-nav-btn nh-nav-btn-logout" onclick="nhOpenPublicLogout()">
                         <i class="fas fa-sign-out-alt"></i> Logout
                     </button>
