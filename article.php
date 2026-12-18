@@ -36,9 +36,13 @@ if (!$news) {
     exit;
 }
 
+// Allow read-only link-preview crawlers (WhatsApp, Telegram, X, LinkedIn, Facebook) to fetch OG metadata without burning guest IP quota
+$ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+$isSocialCrawler = (bool)preg_match('/(WhatsApp|TelegramBot|Twitterbot|facebookexternalhit|Facebot|LinkedInBot|Slackbot|Discordbot|Pinterest|Googlebot|Applebot)/i', $ua);
+
 // For GUEST users, enforce persistent DB + signed-cookie + IP-bound 15-article reading limit
 $guest_state = null;
-if ($is_guest) {
+if ($is_guest && !$isSocialCrawler) {
     $guest_check = nh_guest_check_and_record_view($conn, $news_id);
     $guest_state = $guest_check['state'];
     if (!$guest_check['allowed']) {
@@ -61,8 +65,8 @@ if (!$is_guest) {
     }
 }
 
-// Record view once per browser session for GET loads to keep counts accurate across all tables
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+// Record view once per browser session for GET loads to keep counts accurate across all tables (skip social preview crawlers)
+if (!$isSocialCrawler && $_SERVER['REQUEST_METHOD'] === 'GET') {
     if (!isset($_SESSION['nh_viewed_articles'])) {
         $_SESSION['nh_viewed_articles'] = [];
     }
@@ -379,6 +383,16 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($news['title']) ?> - News Hub</title>
+    <?= nh_render_seo_meta([
+        'type'           => 'article',
+        'title'          => $news['title'] . ' — NewsHub India',
+        'description'    => (string)($news['content'] ?? ''),
+        'url'            => nh_seo_url('article.php?id=' . $news_id),
+        'image'          => (string)($news['image'] ?? ''),
+        'image_alt'      => (string)$news['title'],
+        'published_time' => !empty($news['created_at']) ? date('c', strtotime((string)$news['created_at'])) : '',
+        'section'        => (string)($news['category'] ?? ''),
+    ]) ?>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -500,6 +514,25 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
             max-width: 1200px;
             margin: 28px auto 0;
             padding: 0 20px;
+        }
+
+        .article-content img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 12px;
+        }
+
+        @media (max-width: 640px) {
+            .content-wrapper {
+                margin-top: 16px;
+                padding: 0 12px;
+            }
+            .article-content h2 {
+                font-size: 1.35rem;
+            }
+            .article-content h3 {
+                font-size: 1.15rem;
+            }
         }
 
         /* Custom scrollbar */
@@ -629,8 +662,8 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
     <?php include __DIR__ . '/includes/header.php'; ?>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-20 right-4 z-50 hidden">
-        <div class="bg-white rounded-xl shadow-xl p-4 min-w-[300px] border-l-4">
+    <div id="toast" class="fixed top-20 right-4 left-4 sm:left-auto z-50 hidden">
+        <div class="bg-white rounded-xl shadow-xl p-4 w-full sm:w-auto sm:min-w-[300px] max-w-sm ml-auto border-l-4">
             <div class="flex items-center space-x-3">
                 <i id="toastIcon" class="fas fa-check-circle text-xl text-green-500"></i>
                 <div class="flex-1">
@@ -646,9 +679,9 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
     <div class="content-wrapper">
         <!-- Guest Notice -->
         <?php if ($is_guest): ?>
-        <div class="mb-6 guest-notice rounded-xl p-6 card-shadow animate-fadeIn">
-            <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-4">
+        <div class="mb-6 guest-notice rounded-xl p-4 sm:p-6 card-shadow animate-fadeIn">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
                     <div class="w-12 h-12 rounded-full bg-gradient-to-br from-[#f59e0b] to-[#fbbf24] flex items-center justify-center">
                         <i class="fas fa-exclamation-triangle text-xl text-white"></i>
                     </div>
@@ -700,7 +733,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
 
         <!-- Breadcrumb -->
         <div class="mb-6">
-            <nav class="flex items-center space-x-2 text-sm text-gray-600">
+            <nav class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
                 <a href="index.php" class="hover:text-[#71B280] transition-colors">Home</a>
                 <i class="fas fa-chevron-right text-xs"></i>
                 <a href="index.php?cat=<?= urlencode($news['category']) ?>" class="hover:text-[#71B280] transition-colors">
@@ -715,10 +748,10 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
             <!-- Main Content -->
             <div class="lg:col-span-2">
                 <!-- Article Header -->
-                <div class="bg-white rounded-2xl p-8 card-shadow animate-fadeIn">
+                <div class="bg-white rounded-2xl p-4 sm:p-6 md:p-8 card-shadow animate-fadeIn">
                     <!-- Category & Date -->
-                    <div class="flex flex-wrap items-center justify-between mb-6">
-                        <div class="flex items-center space-x-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                        <div class="flex flex-wrap items-center gap-3">
                             <span class="category-badge bg-[#134E5E] text-white px-4 py-2 rounded-full text-sm font-semibold">
                                 <?= htmlspecialchars(strtoupper($news['category'])) ?>
                             </span>
@@ -732,12 +765,12 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                     </div>
 
                     <!-- Title -->
-                    <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-6 leading-tight">
+                    <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-6 leading-tight">
                         <?= htmlspecialchars($news['title']) ?>
                     </h1>
 
                     <!-- Author & Stats -->
-                    <div class="flex items-center justify-between mb-8 pb-6 border-b border-gray-100">
+                    <div class="flex flex-wrap items-center justify-between gap-4 mb-8 pb-6 border-b border-gray-100">
                         <div class="flex items-center space-x-3">
                             <div class="w-12 h-12 rounded-full bg-gradient-to-br from-[#71B280] to-[#9CCB86] flex items-center justify-center text-white font-bold text-lg">
                                 <?= strtoupper(substr($news['author_name'] ?? $news['author'] ?? 'N', 0, 1)) ?>
@@ -857,34 +890,38 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                     <?php if (!$is_guest): ?>
                         <div class="mt-8 pt-6 border-t border-gray-100">
                             <h3 class="text-lg font-semibold text-gray-800 mb-4">Share this article</h3>
-                            <div class="flex items-center space-x-3">
+                            <div class="flex flex-wrap items-center gap-3">
                                 <?php
-                                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
-                                $share_url = urlencode($scheme . ($_SERVER['HTTP_HOST'] ?? 'localhost') . ($_SERVER['REQUEST_URI'] ?? ''));
+                                $share_url = urlencode(nh_seo_url('article.php?id=' . $news_id));
                                 $share_title = urlencode($news['title']);
                                 ?>
                                 <a href="https://www.facebook.com/sharer/sharer.php?u=<?= $share_url ?>" 
                                    target="_blank"
-                                   class="w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition-colors">
+                                   aria-label="Share on Facebook"
+                                   class="w-11 h-11 rounded-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition-colors">
                                     <i class="fab fa-facebook-f"></i>
                                 </a>
                                 <a href="https://twitter.com/intent/tweet?url=<?= $share_url ?>&text=<?= $share_title ?>" 
                                    target="_blank"
-                                   class="w-10 h-10 rounded-full bg-blue-400 hover:bg-blue-500 text-white flex items-center justify-center transition-colors">
+                                   aria-label="Share on X"
+                                   class="w-11 h-11 rounded-full bg-blue-400 hover:bg-blue-500 text-white flex items-center justify-center transition-colors">
                                     <i class="fab fa-twitter"></i>
                                 </a>
                                 <a href="https://www.linkedin.com/shareArticle?mini=true&url=<?= $share_url ?>&title=<?= $share_title ?>" 
                                    target="_blank"
-                                   class="w-10 h-10 rounded-full bg-blue-700 hover:bg-blue-800 text-white flex items-center justify-center transition-colors">
+                                   aria-label="Share on LinkedIn"
+                                   class="w-11 h-11 rounded-full bg-blue-700 hover:bg-blue-800 text-white flex items-center justify-center transition-colors">
                                     <i class="fab fa-linkedin-in"></i>
                                 </a>
                                 <a href="whatsapp://send?text=<?= $share_title ?>%20<?= $share_url ?>" 
                                    target="_blank"
-                                   class="w-10 h-10 rounded-full bg-green-500 hover:bg-green-600 text-white flex items-center justify-center transition-colors">
+                                   aria-label="Share on WhatsApp"
+                                   class="w-11 h-11 rounded-full bg-green-500 hover:bg-green-600 text-white flex items-center justify-center transition-colors">
                                     <i class="fab fa-whatsapp"></i>
                                 </a>
                                 <button onclick="copyToClipboard()"
-                                        class="w-10 h-10 rounded-full bg-gray-600 hover:bg-gray-700 text-white flex items-center justify-center transition-colors">
+                                        aria-label="Copy link"
+                                        class="w-11 h-11 rounded-full bg-gray-600 hover:bg-gray-700 text-white flex items-center justify-center transition-colors">
                                     <i class="fas fa-link"></i>
                                 </button>
                             </div>
@@ -909,8 +946,8 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
 
                 <!-- Comments Section -->
                 <?php if (!$is_guest): ?>
-                    <div id="commentsSection" class="mt-8 bg-white rounded-2xl p-8 card-shadow animate-fadeIn">
-                        <div class="flex items-center justify-between mb-6">
+                    <div id="commentsSection" class="mt-8 bg-white rounded-2xl p-4 sm:p-6 md:p-8 card-shadow animate-fadeIn">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
                             <h2 class="text-2xl font-bold text-gray-900">
                                 Comments 
                                 <span id="commentsCountBadge" class="text-[#71B280]">(<?= $comments_res->num_rows ?>)</span>
@@ -947,7 +984,7 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                                     <div>
                                         <textarea name="comment"
                                                   rows="4"
-                                                  class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#71B280] focus:border-transparent resize-none"
+                                                  class="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#71B280] focus:border-transparent resize-none"
                                                   placeholder="Share your thoughts on this article..."
                                                   maxlength="500"
                                                   required><?= isset($_POST['comment']) ? htmlspecialchars($_POST['comment']) : '' ?></textarea>

@@ -220,6 +220,11 @@ if ($is_ajax) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>News Hub - Stay Informed</title>
+    <?= nh_render_seo_meta([
+        'title'       => 'NewsHub India — Personalized News Dashboard',
+        'description' => 'Read breaking Indian and global news across Business, Technology, Science, Health, Sports, Politics, and Entertainment.',
+        'url'         => nh_seo_url(''),
+    ]) ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <?php include_once __DIR__ . '/includes/theme-motion.php'; ?>
@@ -975,8 +980,9 @@ if ($is_ajax) {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 40px;
-            height: 40px;
+            min-width: 44px;
+            min-height: 44px;
+            padding: 0 10px;
             border-radius: 8px;
             background: white;
             color: var(--dark-green);
@@ -1152,7 +1158,7 @@ if ($is_ajax) {
                             id="mobileSearchInput"
                             value="<?= htmlspecialchars($search_query) ?>"
                             placeholder="Search news..."
-                            class="w-full bg-white/10 text-white placeholder-white/70 px-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10"
+                            class="w-full bg-white/10 text-white placeholder-white/70 px-4 py-2.5 text-base rounded-full focus:outline-none focus:ring-2 focus:ring-[#71B280] pl-10"
                             autocomplete="off">
                         <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-white/70 w-4 h-4"></i>
                     </div>
@@ -1248,20 +1254,20 @@ if ($is_ajax) {
         </div>
 
         <!-- Main Content with fixed header and sidebar margins -->
-        <div class="flex-1 content-with-fixed" id="mainContent">
-            <div class="p-6 md:p-8">
+        <div class="flex-1 min-w-0 content-with-fixed" id="mainContent">
+            <div class="p-4 sm:p-6 md:p-8">
                 <!-- Mobile Menu Button -->
-                <div class="md:hidden flex justify-between items-center mb-6">
-                    <button id="openSidebar" class="bg-[#134E5E] text-white p-2 rounded-lg">
+                <div class="md:hidden flex justify-between items-center mb-5">
+                    <button id="openSidebar" aria-label="Open categories menu" class="bg-[#134E5E] text-white min-w-[44px] min-h-[44px] p-2.5 rounded-lg inline-flex items-center justify-center">
                         <i class="fas fa-bars w-5 h-5"></i>
                     </button>
                     <h1 class="text-xl font-bold gradient-text">News Hub</h1>
                 </div>
 
                 <!-- Welcome Section with Shuffle Button -->
-                <div class="bg-gradient-to-r from-[#134E5E] to-[#71B280] rounded-2xl p-6 text-white mb-8 card-shadow animate-fadeIn">
-                    <div class="flex flex-col md:flex-row items-center justify-between">
-                        <div>
+                <div class="bg-gradient-to-r from-[#134E5E] to-[#71B280] rounded-2xl p-5 sm:p-6 text-white mb-8 card-shadow animate-fadeIn">
+                    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                        <div class="min-w-0">
                             <h1 class="text-2xl md:text-3xl font-bold mb-2">Welcome back, <?= htmlspecialchars($user['name'] ?? 'Reader') ?>!</h1>
                             <p class="text-white/90">
                                 <?php if ($selected_category && $selected_category !== 'All'): ?>
@@ -1273,23 +1279,23 @@ if ($is_ajax) {
                                 <?php endif; ?>
                             </p>
                         </div>
-                        <div class="mt-4 md:mt-0 flex flex-col md:flex-row items-center space-y-3 md:space-y-0 md:space-x-4">
-                            <div class="flex space-x-4">
-                                <div class="text-center px-4 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
-                                    <p class="text-2xl font-bold"><?= $total_news ?></p>
-                                    <p class="text-sm opacity-90">Total News</p>
+                        <div class="w-full md:w-auto mt-2 md:mt-0 flex flex-col md:flex-row items-stretch md:items-center gap-3 md:gap-4">
+                            <div class="grid grid-cols-3 gap-2 sm:flex sm:gap-3">
+                                <div class="text-center px-3 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
+                                    <p class="text-xl sm:text-2xl font-bold"><?= $total_news ?></p>
+                                    <p class="text-xs sm:text-sm opacity-90">Total News</p>
                                 </div>
-                                <div class="text-center px-4 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
-                                    <p class="text-2xl font-bold"><?= $total_bookmarks ?></p>
-                                    <p class="text-sm opacity-90">Bookmarks</p>
+                                <div class="text-center px-3 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
+                                    <p class="text-xl sm:text-2xl font-bold"><?= $total_bookmarks ?></p>
+                                    <p class="text-xs sm:text-sm opacity-90">Bookmarks</p>
                                 </div>
-                                <div class="text-center px-4 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
-                                    <p class="text-2xl font-bold"><?= $total_pages ?></p>
-                                    <p class="text-sm opacity-90">Pages</p>
+                                <div class="text-center px-3 py-2 bg-white/20 rounded-xl backdrop-blur-sm">
+                                    <p class="text-xl sm:text-2xl font-bold"><?= $total_pages ?></p>
+                                    <p class="text-xs sm:text-sm opacity-90">Pages</p>
                                 </div>
                             </div>
                             <?php if (empty($search_query)): ?>
-                                <button onclick="reshuffleNews()" class="shuffle-btn">
+                                <button onclick="reshuffleNews()" class="shuffle-btn justify-center min-h-[44px]">
                                     <i class="fas fa-random"></i> Shuffle News
                                 </button>
                             <?php endif; ?>

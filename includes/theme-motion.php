@@ -62,6 +62,19 @@
         background-color: var(--nh-bg);
         color: var(--nh-text);
         font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        overflow-wrap: break-word;
+    }
+
+    img, video, svg {
+        max-width: 100%;
+    }
+
+    :where(h1, h2, h3) {
+        text-wrap: balance;
+    }
+
+    p, li {
+        text-wrap: pretty;
     }
 
     h1, .nh-brand-serif {

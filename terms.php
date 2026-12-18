@@ -8,6 +8,11 @@ session_start();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Terms & Conditions - News Hub</title>
+    <?= nh_render_seo_meta([
+        'title'       => 'Terms & Conditions — NewsHub India',
+        'description' => 'Review the Terms and Conditions for reading, commenting, and sharing journalism on NewsHub India.',
+        'url'         => nh_seo_url('terms.php'),
+    ]) ?>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome -->

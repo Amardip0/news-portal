@@ -79,6 +79,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $page_title; ?></title>
+    <?= nh_render_seo_meta([
+        'title'       => 'Contact NewsHub India — Digital Editorial Desk',
+        'description' => 'Reach the NewsHub India editorial desk for story tips, corrections, reader feedback, and newsroom inquiries.',
+        'url'         => nh_seo_url('contact.php'),
+    ]) ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         /* Forest Green Theme CSS */

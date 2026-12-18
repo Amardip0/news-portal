@@ -34,6 +34,11 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>About Us - News Hub</title>
+    <?= nh_render_seo_meta([
+        'title'       => 'About Us — NewsHub India',
+        'description' => 'Learn about NewsHub India, our digital newsroom mission, verified reporting standards, and independent journalism.',
+        'url'         => nh_seo_url('about.php'),
+    ]) ?>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <style>

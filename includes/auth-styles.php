@@ -1,3 +1,14 @@
+<?php
+if (!function_exists('nh_render_seo_meta') && is_file(__DIR__ . '/seo-meta.php')) {
+    include_once __DIR__ . '/seo-meta.php';
+}
+if (function_exists('nh_render_seo_meta')) {
+    echo nh_render_seo_meta($nhAuthSeo ?? [
+        'title'       => 'NewsHub India — Reader Portal',
+        'description' => 'Sign in or create a free NewsHub India account for unlimited verified journalism, bookmarks, and topic alerts.',
+    ]);
+}
+?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -617,7 +628,7 @@
         }
 
         .nh-auth-aside {
-            padding: 28px 26px;
+            padding: 28px 24px;
         }
 
         .nh-auth-aside-copy {
@@ -630,11 +641,43 @@
         }
 
         .nh-auth-panel {
-            padding: 30px 24px;
+            padding: 28px 22px;
+        }
+
+        .nh-input {
+            font-size: 16px;
+            min-height: 46px;
+        }
+
+        .nh-btn-primary,
+        .nh-btn-secondary {
+            min-height: 46px;
+        }
+
+        .nh-eye-btn {
+            min-width: 44px;
+            min-height: 44px;
+            right: 4px;
         }
     }
 
     @media (max-width: 480px) {
+        body.nh-auth-body {
+            padding: 16px 12px;
+        }
+
+        .nh-auth-aside {
+            padding: 22px 18px;
+        }
+
+        .nh-auth-panel {
+            padding: 24px 18px;
+        }
+
+        .nh-auth-aside-copy h1 {
+            font-size: 1.45rem;
+        }
+
         .nh-req-grid {
             grid-template-columns: 1fr;
         }

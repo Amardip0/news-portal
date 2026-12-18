@@ -135,12 +135,14 @@ include_once __DIR__ . '/theme-motion.php';
         background: rgba(255, 255, 255, 0.12);
         border: 1px solid rgba(255, 255, 255, 0.25);
         color: #fff;
-        width: 40px;
-        height: 40px;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
         border-radius: 10px;
         align-items: center;
         justify-content: center;
-        font-size: 1.1rem;
+        font-size: 1.15rem;
         cursor: pointer;
     }
 
@@ -345,8 +347,14 @@ include_once __DIR__ . '/theme-motion.php';
             margin: 0;
         }
 
+        .nh-nav-links a,
+        .nh-nav-btn {
+            min-height: 44px;
+        }
+
         .nh-nav-actions {
             justify-content: flex-start;
+            flex-wrap: wrap;
             padding-top: 0.25rem;
         }
     }

@@ -12,6 +12,11 @@ $current_page = "privacy";
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $page_title; ?></title>
+    <?= nh_render_seo_meta([
+        'title'       => 'Privacy Policy — NewsHub India',
+        'description' => 'Read the NewsHub India Privacy Policy covering account security, reading preferences, and reader data protection.',
+        'url'         => nh_seo_url('privacy.php'),
+    ]) ?>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         /* Forest Green Theme CSS */

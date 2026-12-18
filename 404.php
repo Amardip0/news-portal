@@ -9,6 +9,16 @@ $homeHref = (strpos($reqUri, '/New/') === 0 || $reqUri === '/New') ? '/New/' : '
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>404 - Page Not Found | NewsHub India</title>
+    <?php
+    include_once __DIR__ . '/includes/seo-meta.php';
+    if (function_exists('nh_render_seo_meta')) {
+        echo nh_render_seo_meta([
+            'title'       => '404 - Page Not Found | NewsHub India',
+            'description' => 'The requested page could not be found on NewsHub India.',
+            'url'         => nh_seo_origin() . '/',
+        ]);
+    }
+    ?>
     <style>
         body {
             margin: 0;

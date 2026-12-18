@@ -154,7 +154,16 @@ if ($is_ajax) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NewsHub - Read News Without Login</title>
+    <title><?= !empty($selected_category) && $selected_category !== 'All' ? htmlspecialchars($selected_category) . ' News — NewsHub India' : 'NewsHub India — Read Latest Verified News' ?></title>
+    <?= nh_render_seo_meta([
+        'title'       => !empty($selected_category) && $selected_category !== 'All'
+            ? $selected_category . ' News — NewsHub India'
+            : 'NewsHub India — Verified Journalism & Real-Time Coverage',
+        'description' => 'Read the latest breaking news across India and the world—Business, Technology, Science, Health, Politics, Environment, and Sports on NewsHub India.',
+        'url'         => (!empty($selected_category) && $selected_category !== 'All')
+            ? nh_seo_url('guest-feed.php?cat=' . urlencode($selected_category))
+            : nh_seo_url(''),
+    ]) ?>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <?php include_once __DIR__ . '/includes/theme-motion.php'; ?>
     <style>
@@ -376,9 +385,96 @@ if ($is_ajax) {
         /* Main Content */
         .main-content {
             flex: 1;
+            min-width: 0;
+            max-width: 100%;
             margin-left: 280px;
             padding: 25px;
             min-height: 100vh;
+        }
+
+        .mobile-topbar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            background: linear-gradient(135deg, #0a2f3a 0%, #134E5E 100%);
+            color: #ffffff;
+            border-radius: 14px;
+            margin-bottom: 18px;
+            box-shadow: 0 6px 20px rgba(10, 47, 58, 0.18);
+        }
+
+        .mobile-topbar-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .mobile-menu-btn {
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 10px;
+            border: 1px solid rgba(156, 203, 134, 0.45);
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .mobile-topbar-brand {
+            font-weight: 800;
+            font-size: 1.12rem;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+
+        .mobile-topbar-login {
+            min-height: 44px;
+            padding: 0 16px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #71B280 0%, #9CCB86 100%);
+            color: #07222b;
+            font-weight: 700;
+            font-size: 0.9rem;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(7, 34, 43, 0.56);
+            backdrop-filter: blur(2px);
+            z-index: 995;
+        }
+
+        .sidebar-backdrop.open {
+            display: block;
+        }
+
+        .sidebar-close-btn {
+            display: none;
+            margin-left: auto;
+            min-width: 44px;
+            min-height: 44px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            font-size: 1.1rem;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
         }
 
         /* Header */
@@ -866,13 +962,31 @@ if ($is_ajax) {
 
         /* Mobile Responsive */
         @media (max-width: 1024px) {
+            body {
+                display: block;
+            }
+
+            .mobile-topbar {
+                display: flex;
+            }
+
             .sidebar {
-                display: none;
+                transform: translateX(-100%);
+                transition: transform 0.28s ease;
+                max-width: 85vw;
+            }
+
+            .sidebar.mobile-open {
+                transform: translateX(0);
+            }
+
+            .sidebar-close-btn {
+                display: inline-flex;
             }
 
             .main-content {
                 margin-left: 0;
-                padding: 20px;
+                padding: 16px;
             }
 
             .stats-grid {
@@ -880,7 +994,7 @@ if ($is_ajax) {
             }
 
             .news-grid {
-                grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+                grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
                 gap: 20px;
             }
 
@@ -894,11 +1008,27 @@ if ($is_ajax) {
             .main-header {
                 flex-direction: column;
                 align-items: flex-start;
-                gap: 20px;
+                gap: 14px;
+            }
+
+            .main-header h1 {
+                font-size: clamp(1.5rem, 1.15rem + 1.5vw, 2rem);
             }
 
             .search-container {
                 width: 100%;
+            }
+
+            .search-box {
+                font-size: 16px;
+                min-height: 46px;
+            }
+
+            .category-link,
+            .btn-login,
+            .btn-register,
+            .read-more {
+                min-height: 44px;
             }
 
             .stats-grid {
@@ -911,11 +1041,20 @@ if ($is_ajax) {
 
             .login-prompt-buttons {
                 flex-direction: column;
-                gap: 15px;
+                gap: 12px;
+            }
+
+            .login-prompt-buttons .btn-login,
+            .login-prompt-buttons .btn-register {
+                width: 100% !important;
             }
 
             .login-prompt {
-                padding: 30px 20px;
+                padding: 28px 18px;
+            }
+
+            .login-prompt-title {
+                font-size: 1.55rem;
             }
 
             .footer-links {
@@ -930,19 +1069,40 @@ if ($is_ajax) {
 
         @media (max-width: 480px) {
             .main-content {
-                padding: 15px;
+                padding: 12px;
             }
 
             .article-card {
-                margin-bottom: 20px;
+                margin-bottom: 16px;
+            }
+
+            .article-content {
+                padding: 18px;
+            }
+
+            .article-title {
+                font-size: 1.12rem;
+            }
+
+            .articles-count {
+                width: 100%;
+                padding: 10px 14px;
+                font-size: 13px;
             }
 
             .stat-card {
-                padding: 20px;
+                padding: 18px;
             }
 
             .stat-card-value {
                 font-size: 28px;
+            }
+
+            .back-to-top {
+                right: 16px;
+                bottom: 16px;
+                width: 46px;
+                height: 46px;
             }
         }
 
@@ -1019,11 +1179,16 @@ if ($is_ajax) {
 </head>
 
 <body>
+    <div class="sidebar-backdrop" id="guestSidebarBackdrop" aria-hidden="true"></div>
+
     <!-- Sidebar -->
-    <div class="sidebar">
+    <div class="sidebar" id="guestSidebar">
         <div class="logo">
             <i class="fas fa-newspaper"></i>
             NewsHub
+            <button type="button" class="sidebar-close-btn" id="guestSidebarClose" aria-label="Close navigation menu">
+                <i class="fas fa-times"></i>
+            </button>
         </div>
 <!--
 
@@ -1128,6 +1293,18 @@ if ($is_ajax) {
 
     <!-- Main Content -->
     <div class="main-content">
+        <div class="mobile-topbar">
+            <div class="mobile-topbar-left">
+                <button type="button" class="mobile-menu-btn" id="guestMenuBtn" aria-label="Open categories and login menu" aria-expanded="false">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <span class="mobile-topbar-brand"><i class="fas fa-newspaper" style="color:#9CCB86;margin-right:6px;"></i>NewsHub India</span>
+            </div>
+            <a href="user/login.php" class="mobile-topbar-login">
+                <i class="fas fa-sign-in-alt"></i> Login
+            </a>
+        </div>
+
         <!-- Header -->
         <div class="main-header">
             <h1 id="pageTitle">
@@ -1301,7 +1478,6 @@ if ($is_ajax) {
                 </button>
             </div>
         </div>
-<
         <!-- 
         <div class="footer">
             <div class="footer-content">
@@ -1687,6 +1863,32 @@ if ($is_ajax) {
             document.getElementById('searchResults').classList.remove('active');
             loadNews('', currentCategory);
         }
+
+        (function () {
+            const sidebar = document.getElementById('guestSidebar');
+            const backdrop = document.getElementById('guestSidebarBackdrop');
+            const openBtn = document.getElementById('guestMenuBtn');
+            const closeBtn = document.getElementById('guestSidebarClose');
+            if (!sidebar || !backdrop || !openBtn) return;
+
+            function setOpen(open) {
+                sidebar.classList.toggle('mobile-open', open);
+                backdrop.classList.toggle('open', open);
+                openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+
+            openBtn.addEventListener('click', () => setOpen(true));
+            if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
+            backdrop.addEventListener('click', () => setOpen(false));
+            sidebar.querySelectorAll('.category-link').forEach(link => {
+                link.addEventListener('click', () => {
+                    if (window.innerWidth <= 1024) setOpen(false);
+                });
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') setOpen(false);
+            });
+        })();
     </script>
     <?php include_once __DIR__ . '/includes/staff-shortcut.php'; ?>
 </body>

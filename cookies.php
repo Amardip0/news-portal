@@ -9,6 +9,11 @@ session_start();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cookie Policy - News Hub</title>
+    <?= nh_render_seo_meta([
+        'title'       => 'Cookie Policy — NewsHub India',
+        'description' => 'Understand how NewsHub India uses essential session and security cookies.',
+        'url'         => nh_seo_url('cookies.php'),
+    ]) ?>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome -->

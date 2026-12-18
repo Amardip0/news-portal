@@ -176,6 +176,7 @@ if (!$conn || $conn->connect_error) {
 $conn->set_charset('utf8mb4');
 
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/../includes/seo-meta.php';
 require_once __DIR__ . '/session.php';
 nh_register_db_session_handler($conn, $nhDbConnConfig);
 require_once __DIR__ . '/security.php';
