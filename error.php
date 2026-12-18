@@ -61,8 +61,13 @@ if (!function_exists('nh_error_safe_redirect')) {
     }
 }
 
-$rawCode = $nhErrorCode
-    ?? ($_GET['code'] ?? ($_SERVER['REDIRECT_STATUS'] ?? 404));
+$rawCode = $nhErrorCode ?? ($_GET['code'] ?? null);
+if ($rawCode === null && preg_match('#^/(?:New/)?error/(400|401|402|403|404|500)(?:/|\?|$)#i', (string)($_SERVER['REQUEST_URI'] ?? ''), $m)) {
+    $rawCode = (int)$m[1];
+}
+if ($rawCode === null) {
+    $rawCode = $_SERVER['REDIRECT_STATUS'] ?? 404;
+}
 $statusCode = (int)$rawCode;
 
 $errorCatalog = [

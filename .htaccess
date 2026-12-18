@@ -1,5 +1,5 @@
 # Protect sensitive directories, backups, and security headers
-Options -Indexes
+Options -Indexes -MultiViews
 
 <FilesMatch "\.(sql|log|env|json|lock|md)$">
     <IfModule mod_authz_core.c>
@@ -22,11 +22,29 @@ Options -Indexes
     RewriteEngine On
     RewriteRule ^(config|includes|logs|vendor|docs)/ - [F,L]
     RewriteRule ^database/.*\.sql$ - [F,L]
+
+    # Support /error/400..500 clean paths
+    RewriteRule ^error/(400|401|402|403|404|500)/?$ error.php?code=$1 [QSA,L]
+
+    # Catch-all for non-existent URLs (works at both /New/ and root /)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ error.php?code=404 [QSA,L]
 </IfModule>
 
-ErrorDocument 400 /New/error.php?code=400
-ErrorDocument 401 /New/error.php?code=401
-ErrorDocument 402 /New/error.php?code=402
-ErrorDocument 403 /New/error.php?code=403
-ErrorDocument 404 /New/error.php?code=404
-ErrorDocument 500 /New/error.php?code=500
+<If "%{REQUEST_URI} =~ m#^/New(/|$)#i">
+    ErrorDocument 400 /New/error.php?code=400
+    ErrorDocument 401 /New/error.php?code=401
+    ErrorDocument 402 /New/error.php?code=402
+    ErrorDocument 403 /New/error.php?code=403
+    ErrorDocument 404 /New/error.php?code=404
+    ErrorDocument 500 /New/error.php?code=500
+</If>
+<Else>
+    ErrorDocument 400 /error.php?code=400
+    ErrorDocument 401 /error.php?code=401
+    ErrorDocument 402 /error.php?code=402
+    ErrorDocument 403 /error.php?code=403
+    ErrorDocument 404 /error.php?code=404
+    ErrorDocument 500 /error.php?code=500
+</Else>
