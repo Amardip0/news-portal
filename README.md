@@ -2,6 +2,8 @@
 
 A PHP + MySQL news portal with reader accounts, an author publishing portal, and an admin management panel.
 
+Live site: [news.amardip.me](https://news.amardip.me/)
+
 ## Folder Structure
 
 ```text
