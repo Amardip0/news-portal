@@ -917,7 +917,7 @@ enforce_author_portal_access(false, false);
                     <div style="background: var(--forest-lightest); padding: 25px; border-radius: 12px; margin-top: 20px;">
                         <h3 style="color: var(--forest-primary); margin-bottom: 15px;"><i class="fas fa-headset"></i> Support Channels</h3>
                         <ul style="list-style: none; margin-left: 0;">
-                            <li style="margin-bottom: 10px;"><strong>Email:</strong> legal@newshub.in</li>
+                            <li style="margin-bottom: 10px;"><strong>Email:</strong> legal@amardip.me</li>
                             <li style="margin-bottom: 10px;"><strong>Phone:</strong> +91 22 4890 1202</li>
                             <li style="margin-bottom: 10px;"><strong>Address:</strong> Express Media Towers, Bandra Kurla Complex (BKC), Mumbai, Maharashtra 400051, India</li>
                             <li><strong>Business Hours:</strong> Monday-Saturday, 9:00 AM - 7:00 PM IST</li>

@@ -817,7 +817,7 @@ enforce_author_portal_access(false, false);
                                 <i class="fas fa-envelope"></i>
                             </div>
                             <h3>Email</h3>
-                            <p>privacy@newshub.in</p>
+                            <p>privacy@amardip.me</p>
                         </div>
                         
                         <div class="contact-card">

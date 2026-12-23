@@ -456,7 +456,7 @@ $current_page = "privacy";
                 <h2><i class="fas fa-envelope"></i> Contact Us</h2>
                 <p>If you have any questions about this Privacy Policy, please contact us:</p>
                 <ul>
-                    <li><strong>Email:</strong> privacy@newshub.in</li>
+                    <li><strong>Email:</strong> privacy@amardip.me</li>
                     <li><strong>Phone:</strong> +91 22 4890 1200</li>
                     <li><strong>Address:</strong> Express Media Towers, Bandra Kurla Complex (BKC), Mumbai, Maharashtra 400051, India</li>
                 </ul>

@@ -24,6 +24,7 @@ while ($nRes && ($nr = $nRes->fetch_assoc())) {
 }
 
 $cfg = get_mailer_config();
+$resendReady = !empty($cfg['resend_api_key']);
 $smtpReady = ($cfg['smtp_user'] !== '' && $cfg['smtp_pass'] !== '');
 ?>
 <!DOCTYPE html>
@@ -78,7 +79,9 @@ $smtpReady = ($cfg['smtp_user'] !== '' && $cfg['smtp_pass'] !== '');
                     <div>
                         <div class="text-xs font-bold uppercase tracking-wider text-[#5D737E]">Sender Mail Config</div>
                         <div class="text-sm font-bold text-[#134E5E] mt-1" id="statSmtp">
-                            <?= $smtpReady ? 'Live SMTP (' . e($cfg['smtp_user']) . ')' : 'Dev Mail Log (Set SMTP in mail_credentials.php)' ?>
+                            <?= $resendReady
+                                ? 'Resend API (' . e($cfg['resend_from_email']) . ')' . ($smtpReady ? ' + SMTP Fallback' : '')
+                                : ($smtpReady ? 'Live SMTP (' . e($cfg['smtp_user']) . ')' : 'Dev Mail Log (Set RESEND_API_KEY or SMTP)') ?>
                         </div>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#71B280] to-[#9CCB86] text-[#07222b] flex items-center justify-center">

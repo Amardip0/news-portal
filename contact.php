@@ -725,10 +725,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     </div>
                     <div class="contact-details">
                         <h3>Email Addresses</h3>
-                        <p>General: <a href="mailto:contact@newshub.in">contact@newshub.in</a><br>
-                        Editorial: <a href="mailto:editorial@newshub.in">editorial@newshub.in</a><br>
-                        Advertising: <a href="mailto:ads@newshub.in">ads@newshub.in</a><br>
-                        Support: <a href="mailto:support@newshub.in">support@newshub.in</a></p>
+                        <p>General: <a href="mailto:contact@amardip.me">contact@amardip.me</a><br>
+                        Editorial: <a href="mailto:editorial@amardip.me">editorial@amardip.me</a><br>
+                        Advertising: <a href="mailto:ads@amardip.me">ads@amardip.me</a><br>
+                        Support: <a href="mailto:support@amardip.me">support@amardip.me</a></p>
                     </div>
                 </div>
                 
@@ -840,7 +840,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>You can submit news tips through our contact form by selecting "News Tip" as the subject, or email us directly at tips@newshub.in. Please include as much detail as possible and any supporting documents.</p>
+                        <p>You can submit news tips through our contact form by selecting "News Tip" as the subject, or email us directly at tips@amardip.me. Please include as much detail as possible and any supporting documents.</p>
                     </div>
                 </div>
                 
@@ -850,7 +850,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>For advertising inquiries, please select "Advertisement" in the contact form or email ads@newshub.in. Our advertising team will provide you with our media kit, rates, and available opportunities.</p>
+                        <p>For advertising inquiries, please select "Advertisement" in the contact form or email ads@amardip.me. Our advertising team will provide you with our media kit, rates, and available opportunities.</p>
                     </div>
                 </div>
                 
@@ -860,7 +860,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>If you've found an error in one of our articles, please contact our editorial team at editorial@newshub.in with the article title, URL, and details about the correction needed. We appreciate your help in maintaining accuracy.</p>
+                        <p>If you've found an error in one of our articles, please contact our editorial team at editorial@amardip.me with the article title, URL, and details about the correction needed. We appreciate your help in maintaining accuracy.</p>
                     </div>
                 </div>
                 
@@ -870,7 +870,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         <i class="fas fa-chevron-down"></i>
                     </div>
                     <div class="faq-answer">
-                        <p>Yes, we accept guest contributions from qualified writers and subject matter experts. Please send your pitch, writing samples, and credentials to editorial@newshub.in. Please review our editorial guidelines before submitting.</p>
+                        <p>Yes, we accept guest contributions from qualified writers and subject matter experts. Please send your pitch, writing samples, and credentials to editorial@amardip.me. Please review our editorial guidelines before submitting.</p>
                     </div>
                 </div>
             </div>

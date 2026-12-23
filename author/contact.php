@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $departments = [
     'support' => [
         'name' => 'Technical Support',
-        'email' => 'support@newshub.in',
+        'email' => 'support@amardip.me',
         'phone' => '+91 22 4890 1200',
         'icon' => 'fas fa-headset',
         'hours' => '24/7',
@@ -77,7 +77,7 @@ $departments = [
     ],
     'authors' => [
         'name' => 'Author Support',
-        'email' => 'authors@newshub.in',
+        'email' => 'authors@amardip.me',
         'phone' => '+91 22 4890 1201',
         'icon' => 'fas fa-pen-nib',
         'hours' => 'Mon-Sat, 9 AM-7 PM IST',
@@ -85,7 +85,7 @@ $departments = [
     ],
     'legal' => [
         'name' => 'Legal Department',
-        'email' => 'legal@newshub.in',
+        'email' => 'legal@amardip.me',
         'phone' => '+91 22 4890 1202',
         'icon' => 'fas fa-gavel',
         'hours' => 'Mon-Fri, 10 AM-6 PM IST',
@@ -93,7 +93,7 @@ $departments = [
     ],
     'partnership' => [
         'name' => 'Partnerships',
-        'email' => 'partnerships@newshub.in',
+        'email' => 'partnerships@amardip.me',
         'phone' => '+91 22 4890 1203',
         'icon' => 'fas fa-handshake',
         'hours' => 'Mon-Sat, 10 AM-6 PM IST',
@@ -1046,7 +1046,7 @@ $departments = [
                             </div>
                             <div class="office-content">
                                 <h4>Website</h4>
-                                <p>www.newshub.in<br>authors@newshub.in</p>
+                                <p>news.amardip.me<br>authors@amardip.me</p>
                             </div>
                         </div>
                         

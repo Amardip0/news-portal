@@ -151,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <i class="fas fa-envelope nh-input-icon"></i>
                         <input type="email" class="nh-input" id="email" name="email"
                                value="<?= e($_POST['email'] ?? '') ?>"
-                               placeholder="author@newshub.in" required autocomplete="email" autofocus>
+                               placeholder="author@amardip.me" required autocomplete="email" autofocus>
                     </div>
                 </div>
 

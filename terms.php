@@ -491,9 +491,9 @@ session_start();
                     11. Contact Information
                 </h2>
                 <p class="section-text">If you have any questions about these Terms & Conditions, please contact us at:</p>
-                <a href="mailto:legal@newshub.in" class="contact-email">
+                <a href="mailto:legal@amardip.me" class="contact-email">
                     <i class="fas fa-envelope"></i>
-                    legal@newshub.in
+                    legal@amardip.me
                 </a>
             </div>
         </div>

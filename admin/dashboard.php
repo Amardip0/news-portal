@@ -1055,7 +1055,7 @@ if ($mStmt) {
           </div>
           <div class="admin-info">
             <h3><?= htmlspecialchars($admin['name'] ?? 'Admin') ?></h3>
-            <p><?= htmlspecialchars($admin['email'] ?? 'admin@example.com') ?></p>
+            <p><?= htmlspecialchars($admin['email'] ?? 'admin@amardip.me') ?></p>
           </div>
           </div>
         </div>

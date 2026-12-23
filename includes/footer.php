@@ -56,7 +56,7 @@ $footer_categories = ['World', 'Business', 'Technology', 'Health', 'Sports', 'En
                 </ul>
                 <p class="nh-footer-support">
                     <i class="fas fa-envelope"></i>
-                    <a href="mailto:support@newshub.in">support@newshub.in</a>
+                    <a href="mailto:support@amardip.me">support@amardip.me</a>
                     <span style="opacity:0.65;margin:0 6px;">|</span>
                     <a href="tel:+912248901200">+91 22 4890 1200</a>
                 </p>

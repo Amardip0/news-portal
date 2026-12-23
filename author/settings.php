@@ -617,7 +617,7 @@ $author = $author_query->get_result()->fetch_assoc();
                             You can update your login password anytime from <a href="profile.php#password-section" style="color:#134E5E;font-weight:700;">Profile &rarr; Password</a>.
                         </p>
                         <small class="text-muted">
-                            Need assistance? Contact the Editorial Desk at <strong>editorial@newshub.in</strong> or <strong>+91 22 4890 1201</strong>.
+                            Need assistance? Contact the Editorial Desk at <strong>editorial@amardip.me</strong> or <strong>+91 22 4890 1201</strong>.
                         </small>
                     </div>
                 </div>

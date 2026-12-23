@@ -466,7 +466,7 @@ $total_categories = $conn->query("SELECT COUNT(DISTINCT category) as count FROM 
                                 <label class="block text-gray-700 mb-2 font-medium">Your Email</label>
                                 <input type="email"
                                     class="w-full contact-input px-4 py-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#71B280]"
-                                    placeholder="aarav.sharma@newshub.in">
+                                    placeholder="aarav.sharma@amardip.me">
                             </div>
                         </div>
                         <div>

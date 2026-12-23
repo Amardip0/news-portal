@@ -14,7 +14,7 @@ $admin_role = $admin_data['role'] ?? 'admin';
 $admin_name = $admin_data['name'] ?? ($_SESSION['admin_name'] ?? 'Admin');
 
 $is_main_admin = (int)($admin_data['is_main_admin'] ?? 0);
-$is_super_admin = ($admin_email === 'superadmin@email.com' || $admin_role === 'superadmin' || $is_main_admin === 1);
+$is_super_admin = ($admin_email === 'admin@amardip.me' || $admin_role === 'superadmin' || $is_main_admin === 1);
 if ($is_super_admin) {
     $admin_role = 'superadmin';
 }

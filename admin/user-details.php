@@ -8,7 +8,7 @@ $admin_id = (int)$admin_data['id'];
 $admin_email = $_SESSION['admin_email'] ?? $admin_data['email'];
 $admin_role = $admin_data['role'] ?? 'admin';
 
-$is_super_admin = ($admin_email === 'superadmin@email.com');
+$is_super_admin = ($admin_email === 'admin@amardip.me' || $admin_role === 'superadmin');
 $is_main_admin = 0;
 
 $stmt = $conn->prepare("SELECT role, is_main_admin FROM admin WHERE id = ?");

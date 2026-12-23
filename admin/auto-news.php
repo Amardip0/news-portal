@@ -45,6 +45,7 @@ while ($newsRes && ($nr = $newsRes->fetch_assoc())) {
 $feeds = nh_auto_news_feeds();
 $cronSecretSet = strlen(trim((string)(getenv('CRON_SECRET') ?: ''))) >= 16;
 $mailCfg = get_mailer_config();
+$resendReady = !empty($mailCfg['resend_api_key']);
 $smtpReady = ($mailCfg['smtp_user'] !== '' && $mailCfg['smtp_pass'] !== '');
 ?>
 <!DOCTYPE html>
@@ -111,9 +112,9 @@ $smtpReady = ($mailCfg['smtp_user'] !== '' && $mailCfg['smtp_pass'] !== '');
                                 <i class="fas <?= $cronSecretSet ? 'fa-check-circle' : 'fa-exclamation-triangle' ?> mr-1"></i>
                                 CRON_SECRET <?= $cronSecretSet ? 'Active' : 'Missing' ?>
                             </div>
-                            <div class="<?= $smtpReady ? 'text-[#2E8B57]' : 'text-amber-600' ?>">
-                                <i class="fas <?= $smtpReady ? 'fa-check-circle' : 'fa-exclamation-triangle' ?> mr-1"></i>
-                                SMTP <?= $smtpReady ? 'Ready' : 'Not Configured' ?>
+                            <div class="<?= ($resendReady || $smtpReady) ? 'text-[#2E8B57]' : 'text-amber-600' ?>">
+                                <i class="fas <?= ($resendReady || $smtpReady) ? 'fa-check-circle' : 'fa-exclamation-triangle' ?> mr-1"></i>
+                                <?= $resendReady ? 'Resend + SMTP Ready' : ($smtpReady ? 'SMTP Ready' : 'Mail Not Configured') ?>
                             </div>
                         </div>
                     </div>

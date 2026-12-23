@@ -117,7 +117,7 @@ session_start();
                 <section>
                     <h2 class="text-xl font-semibold text-gray-800 mb-3">9. Contact Us</h2>
                     <p class="text-gray-600">If you have any questions about our GDPR compliance or wish to exercise any of your rights, please contact us at:</p>
-                    <p class="text-[#134E5E] font-medium mt-2">privacy@newshub.in</p>
+                    <p class="text-[#134E5E] font-medium mt-2">privacy@amardip.me</p>
                 </section>
             </div>
         </div>

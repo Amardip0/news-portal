@@ -1,8 +1,8 @@
 <?php
 /**
- * Centralized Mailer Configuration (PHPMailer)
+ * Centralized Mailer Configuration (Resend API + PHPMailer SMTP Fallback)
  *
- * Reads SMTP settings from environment variables first,
+ * Reads RESEND_API_KEY and SMTP settings from environment variables first,
  * then falls back to protected `config/mail_credentials.php`.
  */
 
@@ -26,6 +26,8 @@ if (!function_exists('get_mailer_config')) {
             }
         }
 
+        $resendKey  = trim((string)(getenv('RESEND_API_KEY') ?: ($fileCfg['resend_api_key'] ?? '')));
+        $resendFrom = trim((string)(getenv('RESEND_FROM_EMAIL') ?: ($fileCfg['resend_from_email'] ?? '')));
         $smtpHost = getenv('SMTP_HOST') ?: ($fileCfg['smtp_host'] ?? 'smtp.gmail.com');
         $smtpPort = (int)(getenv('SMTP_PORT') ?: ($fileCfg['smtp_port'] ?? 587));
         $smtpEnc  = strtolower(trim((string)(getenv('SMTP_ENCRYPTION') ?: ($fileCfg['smtp_encryption'] ?? 'tls'))));
@@ -33,15 +35,20 @@ if (!function_exists('get_mailer_config')) {
         $smtpPass = (string)(getenv('SMTP_PASS') ?: ($fileCfg['smtp_pass'] ?? ''));
         $fromEmail = trim((string)(getenv('SMTP_FROM_EMAIL') ?: ($fileCfg['from_email'] ?? '')));
         if ($fromEmail === '') {
-            $fromEmail = $smtpUser !== '' ? $smtpUser : 'no-reply@newshub.in';
+            $fromEmail = $smtpUser !== '' ? $smtpUser : 'no-reply@amardip.me';
+        }
+        if ($resendFrom === '') {
+            $resendFrom = 'news@amardip.me';
         }
         $fromName = trim((string)(getenv('SMTP_FROM_NAME') ?: ($fileCfg['from_name'] ?? 'NewsHub')));
         $adminNotify = trim((string)(getenv('ADMIN_NOTIFY_EMAIL') ?: ($fileCfg['admin_notify_email'] ?? '')));
         if ($adminNotify === '') {
-            $adminNotify = $smtpUser !== '' ? $smtpUser : $fromEmail;
+            $adminNotify = $smtpUser !== '' ? $smtpUser : 'admin@amardip.me';
         }
 
         return [
+            'resend_api_key'     => $resendKey,
+            'resend_from_email'  => $resendFrom,
             'smtp_host'          => $smtpHost,
             'smtp_port'          => $smtpPort,
             'smtp_encryption'    => $smtpEnc,
@@ -54,16 +61,105 @@ if (!function_exists('get_mailer_config')) {
     }
 }
 
+if (!function_exists('nh_send_via_resend')) {
+    /**
+     * Send an email via Resend REST API using cURL (works on local WAMP and Vercel PHP).
+     *
+     * @return array ['success' => bool, 'error' => string, 'id' => string]
+     */
+    function nh_send_via_resend(array $cfg, $toEmail, $toName, $subject, $htmlBody, $replyToEmail = '', $replyToName = '')
+    {
+        $apiKey = (string)($cfg['resend_api_key'] ?? '');
+        if ($apiKey === '' || !function_exists('curl_init')) {
+            return ['success' => false, 'error' => 'Resend API unavailable', 'id' => ''];
+        }
+
+        $fromName  = trim((string)($cfg['from_name'] ?? 'NewsHub')) ?: 'NewsHub';
+        $fromEmail = trim((string)($cfg['resend_from_email'] ?? 'news@amardip.me')) ?: 'news@amardip.me';
+        $recipient = $toName !== '' ? (str_replace(['<', '>'], '', $toName) . " <{$toEmail}>") : $toEmail;
+
+        $payload = [
+            'from'    => "{$fromName} <{$fromEmail}>",
+            'to'      => [$recipient],
+            'subject' => (string)$subject,
+            'html'    => (string)$htmlBody,
+            'text'    => trim(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", (string)$htmlBody))),
+        ];
+        if ($replyToEmail !== '' && filter_var($replyToEmail, FILTER_VALIDATE_EMAIL)) {
+            $payload['reply_to'] = $replyToName !== ''
+                ? (str_replace(['<', '>'], '', $replyToName) . " <{$replyToEmail}>")
+                : $replyToEmail;
+        }
+
+        $ch = curl_init('https://api.resend.com/emails');
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $apiKey,
+                'Content-Type: application/json',
+            ],
+            CURLOPT_POSTFIELDS     => json_encode($payload),
+        ];
+
+        foreach ([
+            (string)ini_get('curl.cainfo'),
+            (string)ini_get('openssl.cafile'),
+            '/etc/ssl/certs/ca-certificates.crt',
+            '/etc/pki/tls/certs/ca-bundle.crt',
+            '/etc/ssl/cert.pem',
+        ] as $caPath) {
+            $caPath = trim($caPath);
+            if ($caPath !== '' && is_file($caPath)) {
+                $opts[CURLOPT_CAINFO] = $caPath;
+                break;
+            }
+        }
+        if (empty($opts[CURLOPT_CAINFO]) && defined('CURLSSLOPT_NATIVE_CA')) {
+            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
+        }
+
+        curl_setopt_array($ch, $opts);
+        $raw = curl_exec($ch);
+        $err = curl_error($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if (!is_string($raw) || $raw === '') {
+            return ['success' => false, 'error' => $err ?: 'Empty Resend response', 'id' => ''];
+        }
+        $decoded = json_decode($raw, true);
+        if ($code >= 200 && $code < 300 && !empty($decoded['id'])) {
+            return ['success' => true, 'error' => '', 'id' => (string)$decoded['id']];
+        }
+        $msg = is_array($decoded) ? (string)($decoded['message'] ?? ($decoded['name'] ?? "HTTP {$code}")) : "HTTP {$code}";
+        return ['success' => false, 'error' => $msg, 'id' => ''];
+    }
+}
+
 if (!function_exists('send_app_email')) {
     /**
-     * Send an email via PHPMailer when SMTP credentials are set,
-     * or log safely to logs/mail_dev.log in local development.
+     * Send an email via Resend API first (when RESEND_API_KEY is configured),
+     * falling back automatically to PHPMailer SMTP or protected dev mail log.
      *
-     * @return array ['success' => bool, 'error' => string, 'dev_fallback' => bool]
+     * @return array ['success' => bool, 'error' => string, 'dev_fallback' => bool, 'provider' => string]
      */
     function send_app_email($toEmail, $toName, $subject, $htmlBody, $replyToEmail = '', $replyToName = '')
     {
         $cfg = get_mailer_config();
+
+        if (!empty($cfg['resend_api_key'])) {
+            $resendRes = nh_send_via_resend($cfg, $toEmail, $toName, $subject, $htmlBody, $replyToEmail, $replyToName);
+            if (!empty($resendRes['success'])) {
+                return ['success' => true, 'error' => '', 'dev_fallback' => false, 'provider' => 'resend'];
+            }
+            error_log('Resend send error (falling back to SMTP if configured): ' . ($resendRes['error'] ?? 'unknown'));
+        }
+
         $smtpUser = $cfg['smtp_user'];
         $smtpPass = $cfg['smtp_pass'];
 

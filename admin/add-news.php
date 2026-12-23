@@ -579,7 +579,7 @@ $pending_authors = (int)($conn->query("SELECT COUNT(*) AS total FROM authors WHE
                 </div>
                 <div>
                     <strong><?= htmlspecialchars($admin['name'] ?? 'Admin') ?></strong>
-                    <div><small><?= htmlspecialchars($admin['email'] ?? 'admin@example.com') ?></small></div>
+                    <div><small><?= htmlspecialchars($admin['email'] ?? 'admin@amardip.me') ?></small></div>
                 </div>
             </div>
         </div>

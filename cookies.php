@@ -490,9 +490,9 @@ session_start();
                         Contact Us
                     </h2>
                     <p class="section-text">If you have any questions about our Cookie Policy, please contact us at:</p>
-                    <a href="mailto:privacy@newshub.in" class="contact-email">
+                    <a href="mailto:privacy@amardip.me" class="contact-email">
                         <i class="fas fa-envelope"></i>
-                        privacy@newshub.in
+                        privacy@amardip.me
                     </a>
                 </div>
             </div>

@@ -12,7 +12,7 @@ $nh_admin_dir  = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $nh_admin_name = (string)($_SESSION['admin_name'] ?? 'Administrator');
 $nh_admin_role = (string)($_SESSION['admin_role'] ?? 'admin');
 $nh_admin_email = (string)($_SESSION['admin_email'] ?? '');
-$nh_is_super = ($nh_admin_role === 'superadmin' || (!empty($adminRow['is_main_admin']) && (int)$adminRow['is_main_admin'] === 1) || $nh_admin_email === 'superadmin@email.com');
+$nh_is_super = ($nh_admin_role === 'superadmin' || (!empty($adminRow['is_main_admin']) && (int)$adminRow['is_main_admin'] === 1) || $nh_admin_email === 'admin@amardip.me');
 
 $nh_pending_news = 0;
 $nh_pending_authors = 0;
