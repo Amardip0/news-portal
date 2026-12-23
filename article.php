@@ -829,6 +829,23 @@ $reading_time = max(1, $reading_time); // Minimum 1 minute
                         <?= nl2br(htmlspecialchars($news['content'])) ?>
                     </div>
 
+                    <?php
+                        $srcUrl = trim((string)($news['source_url'] ?? ''));
+                        $srcName = trim((string)($news['source_name'] ?? ''));
+                        if ($srcUrl !== '' && preg_match('#^https?://#i', $srcUrl)):
+                    ?>
+                        <div class="mt-6 p-4 rounded-xl bg-[#F0F7F1] border border-[#cde3d1] flex flex-wrap items-center justify-between gap-3">
+                            <div class="text-sm text-[#134E5E]">
+                                <i class="fas fa-rss text-[#2E8B57] mr-2"></i>
+                                <strong>Source Wire:</strong> <?= htmlspecialchars($srcName !== '' ? $srcName : 'Verified News Feed') ?>
+                            </div>
+                            <a href="<?= htmlspecialchars($srcUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#134E5E] text-white text-sm font-semibold hover:bg-[#0f3d49] transition">
+                                Read Original Report <i class="fas fa-external-link-alt text-xs"></i>
+                            </a>
+                        </div>
+                    <?php endif; ?>
+
                     <!-- Tags -->
                     <div class="mt-8 pt-6 border-t border-gray-100">
                         <div class="flex flex-wrap gap-2">

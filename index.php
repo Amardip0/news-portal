@@ -103,7 +103,7 @@ $query = "
     $whereSql
 ";
 if ($search_query === '') {
-    $query .= " ORDER BY RAND($random_seed) LIMIT ? OFFSET ?";
+    $query .= " ORDER BY (n.created_at >= NOW() - INTERVAL 36 HOUR) DESC, CASE WHEN n.created_at >= NOW() - INTERVAL 36 HOUR THEN UNIX_TIMESTAMP(n.created_at) ELSE 0 END DESC, RAND($random_seed) LIMIT ? OFFSET ?";
 } else {
     $query .= " ORDER BY n.created_at DESC LIMIT ? OFFSET ?";
 }

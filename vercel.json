@@ -1,6 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
+  "schedules": {
+    "daily-auto-news": {
+      "schedule": "0 8 * * *",
+      "timezone": "Asia/Kolkata",
+      "path": "/api/auto-news.php",
+      "requestMethod": "GET"
+    }
+  },
   "functions": {
     "**/*.php": {
       "runtime": "vercel-php@0.7.1"

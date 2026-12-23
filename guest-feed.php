@@ -77,7 +77,7 @@ try {
 
     // Deterministic seeded preview with explicit columns (avoids SELECT * and full-body content transfer)
     $query = "SELECT id, title, LEFT(COALESCE(content, ''), 320) AS content, category, created_at, image FROM news WHERE " . implode(" AND ", $where_conditions);
-    $query .= " ORDER BY RAND(" . $guest_feed_seed . ") LIMIT " . $guest_preview_limit;
+    $query .= " ORDER BY (created_at >= NOW() - INTERVAL 36 HOUR) DESC, CASE WHEN created_at >= NOW() - INTERVAL 36 HOUR THEN UNIX_TIMESTAMP(created_at) ELSE 0 END DESC, RAND(" . $guest_feed_seed . ") LIMIT " . $guest_preview_limit;
 
     // Prepare and execute the query
     if (!empty($params)) {

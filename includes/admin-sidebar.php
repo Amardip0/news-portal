@@ -82,6 +82,10 @@ include_once __DIR__ . '/theme-motion.php';
             <span class="nh-nav-icon"><i class="fas fa-plus-circle"></i></span>
             <span class="nh-nav-text">Add Article</span>
         </a>
+        <a href="<?= e(app_url('admin/auto-news.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && $nh_admin_page === 'auto-news.php') ? 'active' : '' ?>">
+            <span class="nh-nav-icon"><i class="fas fa-rss"></i></span>
+            <span class="nh-nav-text">Auto-News Sync</span>
+        </a>
         <a href="<?= e(app_url('admin/manage-news.php')) ?>" class="nh-nav-link <?= ($nh_admin_dir === 'admin' && in_array($nh_admin_page, ['manage-news.php', 'news-details.php'], true)) ? 'active' : '' ?>">
             <span class="nh-nav-icon"><i class="fas fa-newspaper"></i></span>
             <span class="nh-nav-text">Manage News</span>
