@@ -1097,8 +1097,9 @@ if ($is_ajax) {
                                         <i class="fas fa-spinner fa-spin mr-2"></i>Loading...
                                     </div>
                                 </div>
-                                <div class="notif-footer">
-                                    <a href="user/notifications.php">View all notifications <i class="fas fa-arrow-right ml-1"></i></a>
+                                <div class="notif-footer" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                                    <a href="user/notifications.php">View all <i class="fas fa-arrow-right ml-1"></i></a>
+                                    <a href="user/profile.php#preferences-section" style="color:#5D737E;font-size:0.8rem;"><i class="fas fa-sliders-h mr-1"></i>Mute / Digest</a>
                                 </div>
                             </div>
                         </div>

@@ -257,7 +257,7 @@ if (!function_exists('nh_notify_users_for_published_news')) {
             }
         }
 
-        $uRes = $conn->query("SELECT id, name, email, favorite_categories, email_alerts, is_subscribed FROM users");
+        $uRes = $conn->query("SELECT id, name, email, favorite_categories, email_alerts, is_subscribed, notification_mode, in_app_alerts FROM users");
         if (!$uRes) {
             return $summary;
         }
@@ -270,11 +270,28 @@ if (!function_exists('nh_notify_users_for_published_news')) {
         $notifTitle = "New in {$category}: " . mb_substr($news['title'], 0, 90);
         $notifMsg   = mb_substr($excerpt, 0, 160);
 
+        $todayNotifCounts = [];
+        if (table_exists($conn, 'notifications')) {
+            $tcRes = $conn->query("SELECT user_id, COUNT(*) AS cnt FROM notifications WHERE type = 'new_news' AND DATE(created_at) = CURDATE() GROUP BY user_id");
+            while ($tcRes && ($tcr = $tcRes->fetch_assoc())) {
+                $todayNotifCounts[(int)$tcr['user_id']] = (int)$tcr['cnt'];
+            }
+        }
+
         while ($u = $uRes->fetch_assoc()) {
             $uid = (int)$u['id'];
             if (isset($alreadySentUsers[$uid])) {
                 continue;
             }
+            $mode = strtolower(trim((string)($u['notification_mode'] ?? 'digest')));
+            if (!in_array($mode, ['digest', 'instant', 'off'], true)) {
+                $mode = 'digest';
+            }
+            if ($mode === 'off') {
+                continue;
+            }
+            $wantsInApp = !isset($u['in_app_alerts']) || ((int)$u['in_app_alerts'] === 1);
+            $todayCnt = $todayNotifCounts[$uid] ?? 0;
 
             $favRaw = trim((string)($u['favorite_categories'] ?? ''));
             $favs = $favRaw !== '' ? json_decode($favRaw, true) : [];
@@ -290,14 +307,21 @@ if (!function_exists('nh_notify_users_for_published_news')) {
                 continue;
             }
 
-            if ($insNotif) {
+            // Cap in-app per-article alerts (max 3/day in digest mode, max 8/day in instant mode) to prevent notification fatigue
+            $dailyBellCap = ($mode === 'instant') ? 8 : 3;
+            if ($insNotif && $wantsInApp && $todayCnt < $dailyBellCap) {
                 $insNotif->bind_param('iiss', $uid, $newsId, $notifTitle, $notifMsg);
                 if ($insNotif->execute()) {
                     $summary['notified']++;
+                    $todayNotifCounts[$uid] = $todayCnt + 1;
                 }
             }
 
-            $wantsEmail = ((int)($u['email_alerts'] ?? 1) === 1) && ((int)($u['is_subscribed'] ?? 1) === 1);
+            // Only send per-article instant emails when user explicitly selected 'instant' mode (capped at 5/day)
+            $wantsEmail = ($mode === 'instant')
+                && ($todayCnt < 5)
+                && ((int)($u['email_alerts'] ?? 1) === 1)
+                && ((int)($u['is_subscribed'] ?? 1) === 1);
             if ($wantsEmail && !empty($u['email']) && filter_var($u['email'], FILTER_VALIDATE_EMAIL)) {
                 $uName = trim((string)($u['name'] ?? 'Reader')) ?: 'Reader';
                 $html = nh_build_branded_email_html([

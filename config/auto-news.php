@@ -458,7 +458,7 @@ if (!function_exists('nh_dispatch_auto_news_notifications')) {
             ? $conn->prepare("INSERT INTO notifications (user_id, news_id, title, message, type, is_read, created_at) VALUES (?, ?, ?, ?, 'new_news', 0, NOW())")
             : null;
 
-        $uRes = $conn->query("SELECT id, name, email, favorite_categories, email_alerts, is_subscribed FROM users");
+        $uRes = $conn->query("SELECT id, name, email, favorite_categories, email_alerts, is_subscribed, notification_mode, in_app_alerts FROM users");
         if (!$uRes) {
             if ($insNotif) {
                 $insNotif->close();
@@ -470,6 +470,15 @@ if (!function_exists('nh_dispatch_auto_news_notifications')) {
 
         while ($u = $uRes->fetch_assoc()) {
             $uid = (int)$u['id'];
+            $mode = strtolower(trim((string)($u['notification_mode'] ?? 'digest')));
+            if (!in_array($mode, ['digest', 'instant', 'off'], true)) {
+                $mode = 'digest';
+            }
+            if ($mode === 'off') {
+                continue;
+            }
+            $wantsInApp = !isset($u['in_app_alerts']) || ((int)$u['in_app_alerts'] === 1);
+
             $favRaw = trim((string)($u['favorite_categories'] ?? ''));
             $favs = $favRaw !== '' ? json_decode($favRaw, true) : [];
             $hasExplicitFavs = is_array($favs) && count($favs) > 0;
@@ -487,31 +496,60 @@ if (!function_exists('nh_dispatch_auto_news_notifications')) {
                     continue;
                 }
                 $matchedForUser[] = $art;
-
-                if ($insNotif) {
-                    $notifTitle = "New in {$art['category']}: " . mb_substr((string)$art['title'], 0, 88);
-                    $notifMsg = trim((string)($art['short_desc'] ?? '')) !== ''
-                        ? mb_substr((string)$art['short_desc'], 0, 160)
-                        : mb_substr(strip_tags((string)$art['content']), 0, 160);
-                    $insNotif->bind_param('iiss', $uid, $nid, $notifTitle, $notifMsg);
-                    if ($insNotif->execute()) {
-                        $stats['notifications_created']++;
-                    }
-                }
             }
 
             if (empty($matchedForUser)) {
                 continue;
             }
-            $stats['notified_users']++;
+
+            $countMatched = count($matchedForUser);
+            $createdForUser = 0;
+
+            if ($insNotif && $wantsInApp) {
+                if ($mode === 'instant' && $countMatched <= 3) {
+                    foreach ($matchedForUser as $art) {
+                        $nid = (int)$art['id'];
+                        $notifTitle = "New in {$art['category']}: " . mb_substr((string)$art['title'], 0, 88);
+                        $notifMsg = trim((string)($art['short_desc'] ?? '')) !== ''
+                            ? mb_substr((string)$art['short_desc'], 0, 160)
+                            : mb_substr(strip_tags((string)$art['content']), 0, 160);
+                        $insNotif->bind_param('iiss', $uid, $nid, $notifTitle, $notifMsg);
+                        if ($insNotif->execute()) {
+                            $stats['notifications_created']++;
+                            $createdForUser++;
+                        }
+                    }
+                } else {
+                    // Bundled digest notification: 1 clean summary alert instead of flooding 10-12 separate ones
+                    $lead = $matchedForUser[0];
+                    $leadId = (int)$lead['id'];
+                    $catsList = array_values(array_unique(array_map(fn($a) => (string)$a['category'], $matchedForUser)));
+                    $catsPreview = implode(', ', array_slice($catsList, 0, 3))
+                        . (count($catsList) > 3 ? ' & ' . (count($catsList) - 3) . ' more' : '');
+                    $notifTitle = $countMatched === 1
+                        ? "New in {$lead['category']}: " . mb_substr((string)$lead['title'], 0, 88)
+                        : "Daily Briefing: {$countMatched} Fresh Stories ({$catsPreview})";
+                    $notifMsg = $countMatched === 1
+                        ? (trim((string)($lead['short_desc'] ?? '')) !== '' ? mb_substr((string)$lead['short_desc'], 0, 160) : mb_substr(strip_tags((string)$lead['content']), 0, 160))
+                        : ('Top pick: ' . mb_substr((string)$lead['title'], 0, 95) . ' (+' . ($countMatched - 1) . ' more today)');
+                    $insNotif->bind_param('iiss', $uid, $leadId, $notifTitle, $notifMsg);
+                    if ($insNotif->execute()) {
+                        $stats['notifications_created']++;
+                        $createdForUser++;
+                    }
+                }
+            }
 
             $wantsEmail = $sendEmailDigest
                 && ((int)($u['email_alerts'] ?? 1) === 1)
                 && ((int)($u['is_subscribed'] ?? 1) === 1);
 
+            if ($createdForUser > 0 || $wantsEmail) {
+                $stats['notified_users']++;
+            }
+
             if ($wantsEmail && !empty($u['email']) && filter_var($u['email'], FILTER_VALIDATE_EMAIL)) {
                 $uName = trim((string)($u['name'] ?? 'Reader')) ?: 'Reader';
-                $countMatched = count($matchedForUser);
                 $cardsHtml = '';
 
                 foreach (array_slice($matchedForUser, 0, 15) as $idx => $item) {

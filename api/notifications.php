@@ -30,6 +30,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         json_response(['success' => true]);
     }
 
+    if ($action === 'clear_all') {
+        $stmt = $conn->prepare("DELETE FROM notifications WHERE user_id = ?");
+        $stmt->bind_param('i', $user_id);
+        $stmt->execute();
+        $stmt->close();
+        json_response(['success' => true]);
+    }
+
+    if ($action === 'set_mode') {
+        ensure_user_preferences_columns($conn);
+        $mode = strtolower(trim((string)($_POST['mode'] ?? ($jsonData['mode'] ?? 'digest'))));
+        if (!in_array($mode, ['digest', 'instant', 'off'], true)) {
+            json_response(['success' => false, 'message' => 'Invalid mode'], 400);
+        }
+        $inApp = $mode === 'off' ? 0 : 1;
+        $stmt = $conn->prepare("UPDATE users SET notification_mode = ?, in_app_alerts = ? WHERE id = ?");
+        $stmt->bind_param('sii', $mode, $inApp, $user_id);
+        $stmt->execute();
+        $stmt->close();
+        json_response(['success' => true, 'mode' => $mode]);
+    }
+
     $notification_id = (int)($_POST['id'] ?? ($jsonData['id'] ?? 0));
     if ($notification_id > 0) {
         $stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?");

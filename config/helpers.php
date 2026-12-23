@@ -127,6 +127,14 @@ if (!function_exists('ensure_user_preferences_columns')) {
         if ($c2 && $c2->num_rows === 0) {
             @$conn->query("ALTER TABLE users ADD COLUMN email_alerts TINYINT(1) NOT NULL DEFAULT 1");
         }
+        $c3 = @$conn->query("SHOW COLUMNS FROM users LIKE 'notification_mode'");
+        if ($c3 && $c3->num_rows === 0) {
+            @$conn->query("ALTER TABLE users ADD COLUMN notification_mode VARCHAR(24) NOT NULL DEFAULT 'digest'");
+        }
+        $c4 = @$conn->query("SHOW COLUMNS FROM users LIKE 'in_app_alerts'");
+        if ($c4 && $c4->num_rows === 0) {
+            @$conn->query("ALTER TABLE users ADD COLUMN in_app_alerts TINYINT(1) NOT NULL DEFAULT 1");
+        }
     }
 }
 

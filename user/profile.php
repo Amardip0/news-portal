@@ -36,16 +36,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf()) {
         $error = "Security check failed. Please refresh and try again.";
     } elseif (isset($_POST['save_preferences'])) {
-        $allowedCats = ['World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports', 'Politics', 'Science', 'Education'];
+        $allowedCats = get_news_categories($conn);
         $chosen = is_array($_POST['favorite_categories'] ?? null) ? $_POST['favorite_categories'] : [];
         $cleanCats = array_values(array_intersect($allowedCats, array_map('trim', $chosen)));
         $favJson = json_encode($cleanCats);
         $emailAlerts = isset($_POST['email_alerts']) ? 1 : 0;
+        $inAppAlerts = isset($_POST['in_app_alerts']) ? 1 : 0;
+        $notifMode = strtolower(trim((string)($_POST['notification_mode'] ?? 'digest')));
+        if (!in_array($notifMode, ['digest', 'instant', 'off'], true)) {
+            $notifMode = 'digest';
+        }
+        if ($notifMode === 'off') {
+            $emailAlerts = 0;
+            $inAppAlerts = 0;
+        }
 
-        $pStmt = $conn->prepare("UPDATE users SET favorite_categories = ?, email_alerts = ?, updated_at = NOW() WHERE id = ?");
-        $pStmt->bind_param("sii", $favJson, $emailAlerts, $user_id);
+        $pStmt = $conn->prepare("UPDATE users SET favorite_categories = ?, email_alerts = ?, in_app_alerts = ?, notification_mode = ?, updated_at = NOW() WHERE id = ?");
+        $pStmt->bind_param("siisi", $favJson, $emailAlerts, $inAppAlerts, $notifMode, $user_id);
         if ($pStmt->execute()) {
-            $message = "Favorite categories & real-time email alerts updated!";
+            $message = "Notification frequency, topic preferences & alerts updated!";
             $stmt->execute();
             $user = $stmt->get_result()->fetch_assoc();
         } else {
@@ -1608,14 +1617,19 @@ function getMembershipDuration($date)
                         </div>
 
                         <div class="mt-4" id="preferences-section">
-                            <h5 class="fw-semibold mb-2">Favorite Categories &amp; Real-Time Email Alerts</h5>
+                            <h5 class="fw-semibold mb-2">Favorite Categories &amp; Notification Control</h5>
                             <p class="text-muted small mb-3">
-                                Pick your favorite categories below â€” whenever a matching news story or event goes live, you will receive a customized email with a direct link to the article.
+                                Pick your favorite topics and choose how often you want alerts so you never feel spammed.
                             </p>
                             <?php
-                            $allUserCats = ['World', 'Business', 'Technology', 'Health', 'Entertainment', 'Sports', 'Politics', 'Science', 'Education'];
+                            $allUserCats = get_news_categories($conn);
                             $savedCats = !empty($user['favorite_categories']) ? (json_decode((string)$user['favorite_categories'], true) ?: []) : [];
                             $alertsOn = !isset($user['email_alerts']) || (int)$user['email_alerts'] === 1;
+                            $inAppOn = !isset($user['in_app_alerts']) || (int)$user['in_app_alerts'] === 1;
+                            $savedMode = strtolower(trim((string)($user['notification_mode'] ?? 'digest')));
+                            if (!in_array($savedMode, ['digest', 'instant', 'off'], true)) {
+                                $savedMode = 'digest';
+                            }
                             ?>
                             <form method="POST" action="#preferences-section">
                                 <?php echo csrf_field(); ?>
@@ -1631,15 +1645,31 @@ function getMembershipDuration($date)
                                         </label>
                                     <?php endforeach; ?>
                                 </div>
-                                <div class="form-check form-switch mb-3">
-                                    <input class="form-check-input" type="checkbox" id="emailAlertsSwitch" name="email_alerts" value="1" <?= $alertsOn ? 'checked' : '' ?>>
-                                    <label class="form-check-label fw-semibold" for="emailAlertsSwitch">
-                                        Send instant emails for my favorite categories &amp; live NewsHub events
-                                    </label>
+
+                                <div class="mb-3 p-3 rounded-3" style="background:#f6fbf7;border:1px solid #d8e9dc;">
+                                    <label for="notifModeSelect" class="form-label fw-semibold mb-1">Alert Frequency (Anti-Spam)</label>
+                                    <select id="notifModeSelect" name="notification_mode" class="form-select form-select-sm mb-2">
+                                        <option value="digest" <?= $savedMode === 'digest' ? 'selected' : '' ?>>Daily Digest (Recommended — 1 summary notification + 1 daily email)</option>
+                                        <option value="instant" <?= $savedMode === 'instant' ? 'selected' : '' ?>>Instant Alerts (Breaking stories immediately, capped against floods)</option>
+                                        <option value="off" <?= $savedMode === 'off' ? 'selected' : '' ?>>Quiet / Mute All News Alerts (Only security &amp; OTP emails)</option>
+                                    </select>
+                                    <div class="form-check form-switch mb-1">
+                                        <input class="form-check-input" type="checkbox" id="inAppAlertsSwitch" name="in_app_alerts" value="1" <?= $inAppOn ? 'checked' : '' ?>>
+                                        <label class="form-check-label fw-semibold" for="inAppAlertsSwitch">
+                                            Show in-app bell notifications for new stories
+                                        </label>
+                                    </div>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="emailAlertsSwitch" name="email_alerts" value="1" <?= $alertsOn ? 'checked' : '' ?>>
+                                        <label class="form-check-label fw-semibold" for="emailAlertsSwitch">
+                                            Send customized Daily Briefing emails for my favorite categories
+                                        </label>
+                                    </div>
                                 </div>
+
                                 <button type="submit" name="save_preferences" class="btn btn-sm text-white px-4 py-2 rounded-3"
                                         style="background: linear-gradient(135deg, #134E5E, #2E8B57); font-weight: 600;">
-                                    <i class="fas fa-bell me-1"></i> Save Topic Preferences
+                                    <i class="fas fa-bell me-1"></i> Save Notification Preferences
                                 </button>
                             </form>
                         </div>

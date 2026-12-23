@@ -7,15 +7,51 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int)$_SESSION['user_id'];
+ensure_user_preferences_columns($conn);
+$prefMessage = '';
 
-// Mark all as read only when explicitly requested via POST+CSRF
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mark_all_read']) && verify_csrf()) {
-    $update_stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ?");
-    $update_stmt->bind_param("i", $user_id);
-    $update_stmt->execute();
-    $update_stmt->close();
-    header("Location: notifications.php");
-    exit;
+// Handle notification actions (Mark All Read, Clear All, Switch Alert Mode) via POST+CSRF
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && verify_csrf()) {
+    if (isset($_POST['mark_all_read'])) {
+        $update_stmt = $conn->prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ?");
+        $update_stmt->bind_param("i", $user_id);
+        $update_stmt->execute();
+        $update_stmt->close();
+        header("Location: notifications.php");
+        exit;
+    } elseif (isset($_POST['clear_all'])) {
+        $del_stmt = $conn->prepare("DELETE FROM notifications WHERE user_id = ?");
+        $del_stmt->bind_param("i", $user_id);
+        $del_stmt->execute();
+        $del_stmt->close();
+        header("Location: notifications.php");
+        exit;
+    } elseif (isset($_POST['set_notif_mode'])) {
+        $newMode = strtolower(trim((string)($_POST['set_notif_mode'] ?? 'digest')));
+        if (in_array($newMode, ['digest', 'instant', 'off'], true)) {
+            $inAppVal = ($newMode === 'off') ? 0 : 1;
+            $mStmt = $conn->prepare("UPDATE users SET notification_mode = ?, in_app_alerts = ?, updated_at = NOW() WHERE id = ?");
+            $mStmt->bind_param("sii", $newMode, $inAppVal, $user_id);
+            $mStmt->execute();
+            $mStmt->close();
+            $prefMessage = $newMode === 'off'
+                ? 'News notifications muted. You will no longer receive news alerts or news emails.'
+                : ($newMode === 'digest'
+                    ? 'Switched to Daily Digest mode (max 1 clean summary alert + 1 daily briefing email).'
+                    : 'Switched to Instant Alerts mode.');
+        }
+    }
+}
+
+$curMode = 'digest';
+if ($uPref = $conn->prepare("SELECT notification_mode FROM users WHERE id = ? LIMIT 1")) {
+    $uPref->bind_param("i", $user_id);
+    $uPref->execute();
+    $uRow = $uPref->get_result()->fetch_assoc();
+    if ($uRow && in_array($uRow['notification_mode'] ?? '', ['digest', 'instant', 'off'], true)) {
+        $curMode = (string)$uRow['notification_mode'];
+    }
+    $uPref->close();
 }
 
 // Fetch all notifications for user
@@ -217,10 +253,54 @@ $query->close();
                         </button>
                     </form>
                 <?php endif; ?>
+                <?php if ($totalCount > 0): ?>
+                    <form method="POST" style="margin:0;" onsubmit="return confirm('Clear all notifications from your list?');">
+                        <?= csrf_field() ?>
+                        <button type="submit" name="clear_all" class="nh-hero-btn" style="cursor:pointer;">
+                            <i class="fas fa-trash-alt"></i> Clear All
+                        </button>
+                    </form>
+                <?php endif; ?>
+                <a href="profile.php#preferences-section" class="nh-hero-btn">
+                    <i class="fas fa-sliders-h"></i> Alert Preferences
+                </a>
                 <a href="../index.php" class="nh-hero-btn">
                     <i class="fas fa-newspaper"></i> Browse Feed
                 </a>
             </div>
+        </div>
+
+        <?php if ($prefMessage !== ''): ?>
+            <div style="margin-bottom:18px;padding:13px 18px;border-radius:14px;background:#eaf7ee;border:1px solid #b9e2c4;color:#134E5E;font-weight:700;font-size:0.9rem;">
+                <i class="fas fa-check-circle" style="color:#2E8B57;margin-right:8px;"></i><?= e($prefMessage) ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="nh-notif-card" style="margin-bottom:20px;padding:16px 22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+                <div style="font-weight:800;color:#134E5E;font-size:0.96rem;">
+                    <i class="fas fa-volume-up" style="color:#2E8B57;margin-right:6px;"></i> Notification Frequency Control
+                </div>
+                <div style="font-size:0.82rem;color:#5D737E;margin-top:2px;">
+                    Switch to <strong>Daily Digest</strong> (1 clean summary instead of 10+ alerts) or <strong>Mute</strong> anytime.
+                </div>
+            </div>
+            <form method="POST" style="display:flex;flex-wrap:wrap;gap:8px;margin:0;">
+                <?= csrf_field() ?>
+                <button type="submit" name="set_notif_mode" value="digest"
+                        class="nh-filter-btn <?= $curMode === 'digest' ? 'active' : '' ?>">
+                    <i class="fas fa-layer-group"></i> Daily Digest (Recommended)
+                </button>
+                <button type="submit" name="set_notif_mode" value="instant"
+                        class="nh-filter-btn <?= $curMode === 'instant' ? 'active' : '' ?>">
+                    <i class="fas fa-bolt"></i> Instant
+                </button>
+                <button type="submit" name="set_notif_mode" value="off"
+                        class="nh-filter-btn <?= $curMode === 'off' ? 'active' : '' ?>"
+                        style="<?= $curMode === 'off' ? 'background:#991b1b;border-color:#991b1b;' : '' ?>">
+                    <i class="fas fa-bell-slash"></i> Mute News Alerts
+                </button>
+            </form>
         </div>
 
         <div class="nh-notif-stats">
